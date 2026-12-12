@@ -2,6 +2,7 @@
 
 **Cloud Security · Microsoft Entra ID · Azure RBAC · NSG · Key Vault · Defender for Cloud**
 
+![CI](https://github.com/natannn14/azure-cloud-security-labs/actions/workflows/ci.yml/badge.svg)
 ![Azure](https://img.shields.io/badge/Microsoft%20Azure-Cloud%20Security-blue)
 ![Entra ID](https://img.shields.io/badge/Entra%20ID-Identity-green)
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
