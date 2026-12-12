@@ -33,6 +33,7 @@ Computer Engineering, IF Goiano · Targeting SOC / Blue Team and cloud security 
 | Defender / Log Analytics / KQL | `05-monitoring-defender/`, `queries/kql/` |
 | Python automation & testing | `scripts/audit_azure.py`, `tests/` (3 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
+| Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (not yet deployed) |
 
 ## The Audit Tool
 
@@ -90,6 +91,7 @@ azure-cloud-security-labs/
 ├── evidence/sample-*.json
 ├── queries/kql/
 ├── docs/cost-and-safety.md
+├── infra/main.bicep
 ├── 01-governance-rbac/
 ├── 02-identity-entra-id/
 ├── 03-networking-nsg-bastion/
