@@ -15,10 +15,16 @@ param adminSourcePrefix string
 @maxLength(24)
 param storageAccountName string
 
+@description('Purge protection is irreversible and blocks same-day teardown; keep false for labs')
+param enablePurgeProtection bool = false
+
 @description('Globally unique Key Vault name')
 @minLength(3)
 @maxLength(24)
 param keyVaultName string
+
+// Fail the deployment instead of recreating the finding this lab fixes.
+assert adminSourceIsNotInternet = adminSourcePrefix != '0.0.0.0/0' && adminSourcePrefix != '*'
 
 resource nsg 'Microsoft.Network/networkSecurityGroups@2023-11-01' = {
   name: 'nsg-lab-vm'
@@ -49,6 +55,27 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2023-11-01' = {
           sourcePortRange: '*'
           destinationAddressPrefix: '*'
           destinationPortRange: '22'
+        }
+      }
+    ]
+  }
+}
+
+resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
+  name: 'vnet-lab'
+  location: location
+  properties: {
+    addressSpace: {
+      addressPrefixes: ['10.10.0.0/16']
+    }
+    subnets: [
+      {
+        name: 'snet-lab-vm'
+        properties: {
+          addressPrefix: '10.10.1.0/24'
+          networkSecurityGroup: {
+            id: nsg.id
+          }
         }
       }
     ]
@@ -87,7 +114,7 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     enableRbacAuthorization: true
     enableSoftDelete: true
     softDeleteRetentionInDays: 7
-    enablePurgeProtection: true
+    enablePurgeProtection: enablePurgeProtection
     publicNetworkAccess: 'Disabled'
     networkAcls: {
       defaultAction: 'Deny'
