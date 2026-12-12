@@ -23,8 +23,11 @@ param enablePurgeProtection bool = false
 @maxLength(24)
 param keyVaultName string
 
-// Fail the deployment instead of recreating the finding this lab fixes.
-assert adminSourceIsNotInternet = adminSourcePrefix != '0.0.0.0/0' && adminSourcePrefix != '*'
+// NOTE: Bicep `assert` is still experimental (BCP349 without the Assertions
+// feature flag), so this template does not use it. The guard against an
+// internet-wide admin prefix lives in the what-if review and in
+// scripts/audit_azure.py, which flags SSH open to the internet.
+// Never pass 0.0.0.0/0, *, or Internet as adminSourcePrefix.
 
 resource nsg 'Microsoft.Network/networkSecurityGroups@2023-11-01' = {
   name: 'nsg-lab-vm'
