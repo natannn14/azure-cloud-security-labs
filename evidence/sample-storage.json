@@ -1,0 +1,1 @@
+[{"allowBlobPublicAccess":true,"allowSharedKeyAccess":true,"minimumTlsVersion":"TLS1_0","name":"stlabexample001","publicNetworkAccess":"Enabled","resourceGroup":"rg-lab-security"},{"allowBlobPublicAccess":false,"allowSharedKeyAccess":false,"minimumTlsVersion":"TLS1_2","name":"stlabhardened001","publicNetworkAccess":"Disabled","resourceGroup":"rg-lab-security"}]

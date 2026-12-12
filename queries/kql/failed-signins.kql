@@ -1,0 +1,7 @@
+// Failed Entra ID sign-ins, last 24h (Log Analytics / Sentinel)
+SigninLogs
+| where TimeGenerated > ago(24h)
+| where ResultType != 0
+| summarize Failures = count() by UserPrincipalName, IPAddress, ResultType
+| where Failures >= 5
+| order by Failures desc

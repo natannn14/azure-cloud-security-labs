@@ -1,48 +1,104 @@
-# ☁️ Azure Cloud Security & Architecture Labs
+# Azure Cloud Security Labs
 
-Hands-on laboratory repository focused on **Microsoft Azure architecture, identity governance, network perimeter security, and cloud hardening**. 
+**Cloud Security · Microsoft Entra ID · Azure RBAC · NSG · Key Vault · Defender for Cloud**
 
-Built as a practical knowledge base for defensive cloud operations and workshop guides developed within the **Azure Crew — C³ (Cloud Computing Club)** at **Instituto Federal Goiano (IF Goiano)**.
+![Azure](https://img.shields.io/badge/Microsoft%20Azure-Cloud%20Security-blue)
+![Entra ID](https://img.shields.io/badge/Entra%20ID-Identity-green)
+![Python](https://img.shields.io/badge/Python-3.12-blue)
+![KQL](https://img.shields.io/badge/KQL-Log%20Analytics-orange)
 
----
+Hands-on Azure security labs: identity governance, least-privilege
+RBAC, network perimeter defense, storage/Key Vault hardening, and
+posture/log telemetry. Built with the Azure Crew — C³ (Cloud
+Computing Club) at IF Goiano, and documented so each claim links to
+evidence.
 
-## 🎯 Objectives
+> **In 30 seconds:** I built a read-only Azure posture audit in Python
+> that flags broad RBAC at subscription scope, SSH/RDP open to the
+> internet in NSGs, and public/weak-TLS storage, tested against
+> sample exports. Live Azure execution is next; modules are marked
+> honestly as tooling-ready or planned until sanitized evidence exists.
 
-* **Translate On-Premises & M365 Operations to Cloud:** Bridge practical experience in firewalls, Active Directory/Entra ID, and audit logging into native Azure security architectures.
-* **Infrastructure as Code & CLI First:** Reproduce configurations using both the Azure Portal and **Azure CLI (`az`)** to build automation-ready habits.
-* **Security & Misconfiguration Analysis:** Document common cloud security pitfalls (excessive RBAC permissions, exposed management ports, public blob storage, hardcoded credentials) alongside their remediation steps.
+**Author:** [Natã Borges](https://github.com/natannn14) · Goiânia, Brazil ·
+Computer Engineering, IF Goiano · Targeting SOC / Blue Team and cloud security roles
 
----
+## Skills Demonstrated
 
-## 🗺️ Lab Roadmap & Modules
+| Skill | Evidence in this repo |
+| :--- | :--- |
+| Azure RBAC / least privilege | `01-governance-rbac/`, `scripts/audit_azure.py` |
+| Entra ID, MFA, Conditional Access | `02-identity-entra-id/` (design, live pending) |
+| VNet / NSG perimeter defense | `03-networking-nsg-bastion/`, NSG audit checks |
+| Storage & Key Vault hardening | `04-storage-keyvault/`, storage audit checks |
+| Defender / Log Analytics / KQL | `05-monitoring-defender/`, `queries/kql/` |
+| Python automation & testing | `scripts/audit_azure.py`, `tests/` (3 unit tests) |
+| Cost & safety discipline | `docs/cost-and-safety.md` |
 
-| Module | Topic | Core Azure Services | Security Focus | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **01** | **Governance, Hierarchy & Access Control** | Subscriptions, Resource Groups, Tags, Cost Budgets, Azure RBAC | Principle of Least Privilege (*PoLP*), custom roles, cost guardrails | 🔄 In Progress |
-| **02** | **Identity as the Perimeter** | Microsoft Entra ID, MFA, Conditional Access, Managed Identities | Phishing-resistant auth, eliminating hardcoded secrets in workloads | 📅 Planned |
-| **03** | **Virtual Networking & Perimeter Defense** | Virtual Networks (VNet), Subnets, NSGs, Azure Bastion, VPN | Stateful traffic filtering, closing public SSH/RDP (`0.0.0.0/0`), zero-trust access | 📅 Planned |
-| **04** | **Data Protection & Secrets Management** | Azure Storage Accounts (Blob), SAS Tokens, Azure Key Vault | Preventing public container exposure, encryption at rest/transit, secret rotation | 📅 Planned |
-| **05** | **Cloud Posture & Log Telemetry** | Microsoft Defender for Cloud, Azure Monitor, Log Analytics (KQL) | Detecting misconfigurations, audit trail analysis, alert triage | 📅 Planned |
-| **06** | **Multicloud Security Baseline** | Azure vs. AWS vs. GCP (Collaborative Lab) | Comparing Identity (`Entra ID` vs. `IAM`) and Network (`NSG` vs. `Security Groups`) | 📅 Planned |
+## The Audit Tool
 
----
+Read-only by design: export configuration with `az` list/show
+commands, audit the JSON offline. Nothing here changes Azure.
 
-## 🛠️ Methodology
+```bash
+az role assignment list --all --output json > evidence/role-assignments.json
+az network nsg list --output json > evidence/nsgs.json
+az storage account list --output json > evidence/storage.json
+python3 scripts/audit_azure.py evidence/role-assignments.json \
+    evidence/nsgs.json evidence/storage.json
+make test
+```
 
-Every lab in this repository follows a standardized 3-step engineering workflow:
-1. **Architecture & Deployment:** Provisioning the target infrastructure via **Azure CLI** and/or Portal.
-2. **Attack Surface / Misconfiguration Review:** Identifying how default or permissive settings could be abused.
-3. **Hardening & Verification:** Applying security baselines, validating logs/telemetry, and tearing down resources to optimize cloud credits.
+Try it now with the sanitized samples:
 
----
+```bash
+python3 scripts/audit_azure.py evidence/sample-role-assignments.json \
+    evidence/sample-nsgs.json evidence/sample-storage.json
+# 6 findings: Owner at subscription scope, SSH open to Internet,
+# anonymous blob access, TLS 1.0, shared key, public network access.
+# The hardened sample storage account produces no findings.
+```
 
-## 📂 Repository Structure
+## Lab Roadmap
+
+| Module | Topic | Core services | Status |
+| :--- | :--- | :--- | :--- |
+| 01 | Governance, hierarchy & RBAC | Subscriptions, resource groups, tags, budgets, RBAC | Tooling ready, live pending |
+| 02 | Identity as the perimeter | Entra ID, MFA, Conditional Access, managed identities | Planned, design ready |
+| 03 | Virtual networking & perimeter | VNet, subnets, NSGs, Bastion, VPN | Tooling ready, live pending |
+| 04 | Data protection & secrets | Storage, SAS, Key Vault | Tooling ready, live pending |
+| 05 | Posture & log telemetry | Defender for Cloud, Monitor, Log Analytics (KQL) | Planned, queries ready |
+| 06 | Multicloud baseline | Azure vs AWS vs GCP identity/network | Planned |
+
+## Methodology
+
+Every module follows the same workflow:
+1. **Architecture & deployment** via Azure CLI and/or Portal, in one
+   tagged lab resource group with a budget alert set first.
+2. **Misconfiguration review:** how default/permissive settings get abused.
+3. **Hardening & verification:** apply the baseline, validate with the
+   audit tool and logs, sanitize evidence, tear down to control cost.
+
+## Repository Structure
 
 ```text
 azure-cloud-security-labs/
-├── 01-governance-rbac/          # Resource hierarchy, budgets, and least-privilege RBAC labs
-├── 02-identity-entra-id/        # Conditional Access, MFA, and Managed Identities
-├── 03-networking-nsg-bastion/   # VNet segmentation, NSG rules, and secure VM access
-├── 04-storage-keyvault/         # Blob access hardening, SAS tokens, and Key Vault integration
-├── 05-monitoring-defender/      # Defender for Cloud posture checks and KQL queries
-└── README.md
+├── README.md
+├── LICENSE
+├── Makefile
+├── scripts/audit_azure.py
+├── tests/test_audit_azure.py
+├── evidence/sample-*.json
+├── queries/kql/
+├── docs/cost-and-safety.md
+├── 01-governance-rbac/
+├── 02-identity-entra-id/
+├── 03-networking-nsg-bastion/
+├── 04-storage-keyvault/
+└── 05-monitoring-defender/
+```
+
+## Ethics & Scope
+
+Only my own lab tenant/subscription. Sample data uses example names
+and a zeroed subscription ID. No secrets, tenant IDs, or real
+resource data are committed; evidence is sanitized before it lands here.
