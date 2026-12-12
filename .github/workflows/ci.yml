@@ -17,3 +17,8 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Bicep build (validate template)
         run: az bicep build --file infra/main.bicep --stdout > /dev/null
+      - name: Param guard rejects internet-wide SSH
+        run: |
+          python scripts/validate_params.py 203.0.113.10/32 labstorage123
+          ! python scripts/validate_params.py 0.0.0.0/0 labstorage123
+          ! python scripts/validate_params.py 203.0.113.10/32 LabStorage
