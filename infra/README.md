@@ -4,12 +4,16 @@
 proof: the same controls the audit tool checks, expressed as code.
 
 ## What it creates
-- **NSG** `nsg-lab-vm`: SSH allowed only from `adminSourcePrefix`,
-  explicitly denied from the Internet.
+- **NSG** `nsg-lab-vm`, associated to subnet `snet-lab-vm` in
+  `vnet-lab` (an unassociated NSG protects nothing): SSH allowed
+  only from `adminSourcePrefix`, explicitly denied from the Internet.
+  Deployment asserts the admin prefix is never `0.0.0.0/0` or `*`.
 - **Storage account:** anonymous blob access off, shared-key access
   off, TLS 1.2 minimum, HTTPS only, public network access disabled.
-- **Key Vault:** RBAC authorization, soft-delete and purge protection
-  on, public network access disabled.
+- **Key Vault:** RBAC authorization, soft-delete on, public network
+  access disabled. Purge protection is a parameter defaulting to
+  false because it is irreversible and would block same-day lab
+  teardown; enable it outside disposable labs.
 
 These match the findings in `scripts/audit_azure.py`, so the loop is:
 audit finds it, Bicep prevents it, audit verifies it.

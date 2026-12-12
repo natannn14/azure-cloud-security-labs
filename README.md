@@ -105,3 +105,7 @@ azure-cloud-security-labs/
 Only my own lab tenant/subscription. Sample data uses example names
 and a zeroed subscription ID. No secrets, tenant IDs, or real
 resource data are committed; evidence is sanitized before it lands here.
+
+## Limitations
+
+Live Azure execution pending; Bicep template not yet deployed or what-if validated against a subscription.
