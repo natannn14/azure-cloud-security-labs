@@ -1,0 +1,8 @@
+// NSG and storage configuration changes worth triaging
+AzureActivity
+| where TimeGenerated > ago(7d)
+| where OperationNameValue contains "networkSecurityGroups/write"
+     or OperationNameValue contains "storageAccounts/write"
+| project TimeGenerated, Caller, OperationNameValue, ActivityStatusValue,
+          ResourceGroup
+| order by TimeGenerated desc

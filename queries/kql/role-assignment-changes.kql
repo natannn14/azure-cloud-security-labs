@@ -1,0 +1,7 @@
+// RBAC role assignment changes (Azure Activity log)
+AzureActivity
+| where TimeGenerated > ago(7d)
+| where OperationNameValue contains "roleAssignments/write"
+| project TimeGenerated, Caller, OperationNameValue, ActivityStatusValue,
+          ResourceGroup, SubscriptionId
+| order by TimeGenerated desc

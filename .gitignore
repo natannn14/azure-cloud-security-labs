@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.log
+.venv/
+venv/
+.env
+.DS_Store
+# Never commit real Azure exports with tenant/subscription IDs.
+# Sanitized samples are named sample-*.json and are allowed.
+evidence/*.json
+!evidence/sample-*.json
