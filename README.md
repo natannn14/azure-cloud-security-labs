@@ -32,7 +32,7 @@ Computer Engineering, IF Goiano · Targeting SOC / Blue Team and cloud security 
 | VNet / NSG perimeter defense | `03-networking-nsg-bastion/`, NSG audit checks |
 | Storage & Key Vault hardening | `04-storage-keyvault/`, storage audit checks |
 | Defender / Log Analytics / KQL | `05-monitoring-defender/`, `queries/kql/` |
-| Python automation & testing | `scripts/audit_azure.py`, `tests/` (3 unit tests) |
+| Python automation & testing | `scripts/audit_azure.py`, `tests/` (31 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
 | Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (not yet deployed) |
 
@@ -59,6 +59,14 @@ python3 scripts/audit_azure.py evidence/sample-role-assignments.json \
 # anonymous blob access, TLS 1.0, shared key, public network access.
 # The hardened sample storage account produces no findings.
 ```
+
+It does not assume a missing setting is safe: a null `allowSharedKeyAccess` or
+`allowBlobPublicAccess` counts as enabled (that is how ARM reads it), a missing TLS or
+network setting is reported as *unverified*, and an export with nothing it recognizes
+exits `2` instead of printing "no findings". The unit tests include the cases that
+used to slip through: port ranges such as `20-30`, the internet as a later entry in a
+source list, an earlier Deny rule cancelling an Allow, `User Access Administrator`, and
+Owner at management-group scope.
 
 ## Lab Roadmap
 
@@ -109,3 +117,8 @@ resource data are committed; evidence is sanitized before it lands here.
 ## Limitations
 
 Live Azure execution pending; Bicep template not yet deployed or what-if validated against a subscription.
+
+The audit is a lab baseline, not a compliance verdict. It does not evaluate default NSG
+rules, application security groups, service tags other than `Internet`, subnet-level vs
+NIC-level NSG interplay, Azure Policy, or PIM eligible vs active assignments, so "no findings"
+means "none of these checks fired", not "secure". It has only been run against sample exports.
