@@ -23,6 +23,38 @@ evidence.
 **Author:** [Natã Borges](https://github.com/natannn14) · Goiânia, Brazil ·
 Computer Engineering, IF Goiano · Targeting SOC / Blue Team and cloud security roles
 
+## The problem this solves
+
+Small Azure environments break in predictable places: an Owner role at subscription scope, SSH open to the internet, storage reachable by anyone. The person who set it up rarely sees it, because nothing complains. This lab builds the habit of auditing posture before an attacker does, starting read-only.
+
+## What I deliberately did NOT build
+
+- No live deployment yet, and the README says so. The Bicep baseline is a ready template, not a deployed environment; claiming otherwise would be the fastest way to lose trust in an interview.
+- No write-capable automation against a real subscription. The audit tool is read-only by design.
+- No paid resources left running. Cost and safety guardrails come before the first deploy, not after the first bill.
+
+## Decisions that matter
+
+- Identity is the perimeter: RBAC least privilege and Entra ID design come before network rules.
+- Guards are proven by negative tests: parameter validation rejects `0.0.0.0/0`, `*` and `Internet` as SSH sources, and CI proves the rejection actually fails the step.
+- Every claim links to evidence in the repo; modules are marked tooling-ready or planned until sanitized live evidence exists.
+
+## Security from the base
+
+- Storage without public access, TLS 1.2 minimum, Key Vault soft-delete; purge protection is a parameter so a disposable lab can still be torn down.
+- Sample data is sanitized; the audit runs against exports, so no real subscription data is needed to test it.
+
+## Iterations from use
+
+| Feedback / finding | What changed | Why |
+|---|---|---|
+| Bicep assert for the SSH prefix did not compile without an experimental feature | Removed it; protection moved to what-if review plus the audit check | A guard that does not build guards nothing |
+| A negative CI proof using `!` under `bash -e` could pass silently | Rewrote as explicit `if ...; then exit 1; fi` | The proof has to be able to fail |
+
+## Current state
+
+Template and audit tooling ready and tested in CI. Live Azure execution is the next step: disposable deploy, what-if, audit, same-day teardown.
+
 ## Skills Demonstrated
 
 | Skill | Evidence in this repo |
