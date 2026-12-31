@@ -24,6 +24,11 @@ These match the findings in `scripts/audit_azure.py`, so the loop is:
 audit finds it, Bicep prevents it, audit verifies it.
 
 ## Safe deployment flow
+
+For the step-by-step cost-alert setup and non-deploying preflight
+validation (`az deployment group validate`), follow
+[docs/budget-and-validate-runbook.md](../docs/budget-and-validate-runbook.md).
+
 ```bash
 az account show --output table   # confirm lab subscription first
 az group create --name rg-lab-security --location brazilsouth \
