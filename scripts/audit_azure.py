@@ -15,10 +15,12 @@ Checks (lab baseline, not a compliance verdict):
     management-group or root scope (broad privilege)
   - NSG inbound Allow reaching SSH/RDP (22/3389) from the Internet, `*`,
     0.0.0.0/0 or ::/0, including port ranges such as 20-30 or 0-65535 and
-    source lists where the internet is not the first entry. An Allow is
-    skipped for a port only when Deny rules with a lower priority number block
-    all of the internet traffic it would let through on that port: protocol
-    (SSH is TCP; RDP is TCP and UDP), source, destination and source port.
+    source lists where the internet is not the first entry. SSH is TCP and
+    RDP is TCP and UDP, so a UDP Allow counts only for 3389, and an ICMP,
+    ESP or AH Allow for neither. A missing or unrecognized Allow protocol is
+    treated as `*`. An Allow is skipped for a port only when Deny rules with
+    a lower priority number block all of the internet traffic it would let
+    through on that port: protocol, source, destination and source port.
     A partial Deny does not hide the finding. `*` and Internet cover IPv4 and
     IPv6, while 0.0.0.0/0 covers only IPv4 and ::/0 only IPv6. A Deny with a
     missing protocol, destination or source port is not assumed to cover it.
@@ -50,6 +52,7 @@ BROAD_ROLES = {"owner", "contributor", "user access administrator"}
 OPEN_SOURCES = {"*", "internet", "0.0.0.0/0", "::/0", "any"}
 ADMIN_PORTS = (22, 3389)
 ADMIN_PROTOCOLS = {22: {"tcp"}, 3389: {"tcp", "udp"}}
+NSG_PROTOCOLS = {"tcp", "udp", "icmp", "esp", "ah"}
 STORAGE_KEYS = {
     "allowBlobPublicAccess",
     "minimumTlsVersion",
@@ -143,6 +146,14 @@ def _admin_ports_covered(rule: dict) -> set[int]:
     }
 
 
+def _allowed_protocols(allow: dict, port: int) -> set[str]:
+    """The protocols of an admin port that an Allow lets through."""
+    protocol = str(allow.get("protocol") or "*").lower()
+    if protocol in NSG_PROTOCOLS:
+        return ADMIN_PROTOCOLS[port] & {protocol}
+    return ADMIN_PROTOCOLS[port]  # `*`, missing or unrecognized: assume all
+
+
 def _is_open_source(source: str) -> bool:
     if source in OPEN_SOURCES:
         return True
@@ -211,9 +222,11 @@ def _priority(rule: dict):
 
 def _is_blocked(allow: dict, port: int, denies: list[dict]) -> bool:
     """True if these earlier Denies stop all internet traffic the Allow admits."""
-    protocol = str(allow.get("protocol") or "*").lower()
-    protocols = ADMIN_PROTOCOLS[port] if protocol == "*" else {protocol}
-    remaining = {(p, family) for p in protocols for family in _families(allow)}
+    remaining = {
+        (p, family)
+        for p in _allowed_protocols(allow, port)
+        for family in _families(allow)
+    }
     for deny in denies:
         if (
             port in _admin_ports_covered(deny)
@@ -243,7 +256,9 @@ def audit_nsgs(items: list[dict]) -> list[dict]:
             if str(rule.get("access", "")).lower() != "allow":
                 continue
             open_sources = _open_sources(rule)
-            exposed = _admin_ports_covered(rule)
+            exposed = {
+                p for p in _admin_ports_covered(rule) if _allowed_protocols(rule, p)
+            }
             if not open_sources or not exposed:
                 continue
             # Only Denies evaluated first (lower priority number) can make this
