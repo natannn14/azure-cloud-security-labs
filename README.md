@@ -17,8 +17,9 @@ evidence.
 > **In 30 seconds:** I built a read-only Azure posture audit in Python
 > that flags broad RBAC at subscription scope, SSH/RDP open to the
 > internet in NSGs, and public/weak-TLS storage, tested against
-> sample exports. Live Azure execution is next; modules are marked
-> honestly as tooling-ready or planned until sanitized evidence exists.
+> sample exports. The Bicep baseline is validated with
+> ARM preflight, not deployed; modules are marked honestly as tooling-ready
+> or planned until sanitized evidence exists.
 
 **Author:** [Natã Borges](https://github.com/natannn14) · Goiânia, Brazil ·
 Computer Engineering, IF Goiano · Targeting SOC / Blue Team and cloud security roles
@@ -29,7 +30,7 @@ Small Azure environments break in predictable places: an Owner role at subscript
 
 ## What I deliberately did NOT build
 
-- No live deployment yet, and the README says so. The Bicep baseline is a ready template, not a deployed environment; claiming otherwise would be the fastest way to lose trust in an interview.
+- No live deployment yet, and the README says so. The Bicep baseline is validated with ARM preflight, not a deployed environment; claiming otherwise would be the fastest way to lose trust in an interview.
 - No write-capable automation against a real subscription. The audit tool is read-only by design.
 - No paid resources left running. Cost and safety guardrails come before the first deploy, not after the first bill.
 
@@ -53,7 +54,7 @@ Small Azure environments break in predictable places: an Owner role at subscript
 
 ## Current state
 
-Template and audit tooling ready and tested in CI. Live Azure execution is the next step: disposable deploy, what-if, audit, same-day teardown.
+Audit tooling ready and tested in CI. The Bicep baseline is validated with ARM preflight, not deployed ([evidence](evidence/preflight-2026-12-31.json): `validate` succeeded and `what-if` planned only new resources). Next step: disposable deploy, audit, same-day teardown.
 
 ## Skills Demonstrated
 
@@ -64,9 +65,9 @@ Template and audit tooling ready and tested in CI. Live Azure execution is the n
 | VNet / NSG perimeter defense | `03-networking-nsg-bastion/`, NSG audit checks |
 | Storage & Key Vault hardening | `04-storage-keyvault/`, storage audit checks |
 | Defender / Log Analytics / KQL | `05-monitoring-defender/`, `queries/kql/` |
-| Python automation & testing | `scripts/audit_azure.py`, `tests/` (69 unit tests) |
+| Python automation & testing | `scripts/audit_azure.py`, `tests/` (76 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
-| Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (not yet deployed) |
+| Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (validated with ARM preflight, not deployed) |
 
 ## The Audit Tool
 
@@ -136,9 +137,9 @@ azure-cloud-security-labs/
 ├── README.md
 ├── LICENSE
 ├── Makefile
-├── scripts/audit_azure.py
-├── tests/test_audit_azure.py
-├── evidence/sample-*.json
+├── scripts/            # audit, parameter guard, evidence sanitizer
+├── tests/
+├── evidence/           # samples and sanitized preflight results
 ├── queries/kql/
 ├── docs/cost-and-safety.md
 ├── infra/main.bicep
@@ -157,7 +158,7 @@ resource data are committed; evidence is sanitized before it lands here.
 
 ## Limitations
 
-Live Azure execution pending; Bicep template not yet deployed or what-if validated against a subscription.
+The Bicep template is validated with ARM preflight, not deployed. Preflight does not prove a deployment would succeed.
 
 The audit is a lab baseline, not a compliance verdict. It does not evaluate default NSG
 rules, application security groups, service tags other than `Internet`, subnet-level vs

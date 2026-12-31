@@ -1,15 +1,15 @@
 # Budget & Preflight Validate Runbook
 
-**Status:** Template ready, **not yet deployed**. This runbook covers **(A)** configuring a cost budget/alert (or verifying Free Trial credit safeguards) and **(B)** running `az deployment group validate` against `infra/main.bicep` without deploying any resources.
+**Status:** `infra/main.bicep` is **validated with ARM preflight, not deployed**. This runbook covers **(A)** configuring a cost budget/alert (or verifying Free Trial credit safeguards) and **(B)** running `az deployment group validate` and `what-if` against `infra/main.bicep` without deploying any resources.
 
-> **Important:** Nothing in this guide has been executed against a live Azure subscription yet. All Azure CLI outputs below describe **expected** results, not recorded runs. Never commit real subscription IDs, tenant IDs, emails, public IPs, or real resource names to this repository.
+> **What has been run:** on 2026-12-31 (`azure-cli 2.94.0`) the read-only checks, `validate` and `what-if` were run against a Free Trial subscription, using an existing resource group. Results: [`evidence/preflight-2026-12-31.json`](../evidence/preflight-2026-12-31.json). `az group create`, `az deployment group create` and the deletion step were **not** run. Never commit real subscription IDs, tenant IDs, billing account IDs, emails, public IPs, or real resource names to this repository.
 
 ---
 
 ## Context & Guardrails
 
-- **Target subscription:** Personal Azure **Free Trial** with **Spending Limit ON** and no budget configured at last check.
-- **Template:** [`infra/main.bicep`](../infra/main.bicep) — **not yet deployed**. Defines `Microsoft.Network/networkSecurityGroups`, `Microsoft.Network/virtualNetworks`, `Microsoft.Storage/storageAccounts`, and `Microsoft.KeyVault/vaults`.
+- **Target subscription:** Personal Azure **Free Trial** with **Spending Limit ON**. A budget exists at the billing account scope (see below).
+- **Template:** [`infra/main.bicep`](../infra/main.bicep) — **not deployed**. Defines `Microsoft.Network/networkSecurityGroups`, `Microsoft.Network/virtualNetworks`, `Microsoft.Storage/storageAccounts`, and `Microsoft.KeyVault/vaults`.
 - **Roles in this runbook:**
   - **You (portal):** Actions you click directly in the Azure portal.
   - **Assistant, after your confirmation:** Commands the assistant runs only after your explicit "OK" for each step.
@@ -32,14 +32,14 @@ Before configuring alerts, keep these verified Azure platform behaviors straight
    - **Budget** is a customizable monitoring threshold (`Monthly`, `Quarterly`, or `Annually`) that alerts on **Actual** or **Forecasted** spend without disabling anything.
    - Also note: Cost Management tracks gross consumption and does **not** subtract Free Trial promotional credits from Cost Analysis / budget calculations ([Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data)).
 
-### Budgets on a Free Trial: Not Confirmed, and the Alternative
+### Budgets on a Free Trial: What Was Observed
 
-- **What Microsoft documents:** Free Trial (`MS-AZR-0044P`) is in the list of offers **supported** by Cost Management ([Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data)). That list is about cost data; it does not say whether budgets work on this offer.
-- **What a user reported:** a [Microsoft Q&A thread](https://learn.microsoft.com/en-us/answers/questions/2134000/i-am-not-able-to-create-budget-alert-despite-of-se) shows the portal refusing a budget on a Free Trial with `Cost Management budgets is not supported for this account`. This is a community answer, not product documentation.
-- **So:** whether your subscription accepts a budget is **not confirmed** until you try it in the portal.
-- **Official alternatives if Budgets are blocked on Free Trial:**
+- **Observed on 2026-12-31 on one account** (Free Trial subscription under a Microsoft Customer Agreement, account type `Individual`): a monthly budget **exists**, at the **billing account** scope. `az consumption budget list` returned `[]` and the budgets API at the subscription scope returned none, so checking only the subscription gives a false "no budget". This says nothing about other accounts or offers.
+- **Not observed:** whether this account accepts a budget at the *subscription* scope. A [Microsoft Q&A thread](https://learn.microsoft.com/en-us/answers/questions/2134000/i-am-not-able-to-create-budget-alert-despite-of-se) shows a user whose Free Trial refused one with `Cost Management budgets is not supported for this account` (a community answer, not product documentation).
+- **Scopes:** budgets can live at several [scopes](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-work-scopes); for Microsoft Customer Agreement these include billing account, billing profile and invoice section.
+- **If you have no budget at any scope:**
   1. **Keep the Free Trial Spending Limit ON** and monitor remaining promotional credit in the portal under **Cost Management + Billing → Credits** (or **Subscriptions → your Free Trial subscription → Spending rate and forecast / Credits**) ([Azure spending limit](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit)).
-  2. **Upgrade to Pay-As-You-Go** only if you intentionally want full Cost Management budgets and understand the trade-off: upgrading **removes** the Free Trial Spending Limit, so you must create a budget immediately afterward (and allow up to 24–48 hours if Cost Management data is still initializing) ([Upgrade your Azure subscription](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/upgrade-azure-subscription)).
+  2. **Upgrade to Pay-As-You-Go** only if you understand the trade-off: upgrading **removes** the Free Trial Spending Limit, so create a budget immediately afterward ([Upgrade your Azure subscription](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/upgrade-azure-subscription)).
 
 ---
 
@@ -48,15 +48,15 @@ Before configuring alerts, keep these verified Azure platform behaviors straight
 Follow these steps in strict order:
 
 1. Confirm the active Azure account/subscription (`Assistant, after your confirmation`)
-2. Create a cost budget or confirm Free Trial credit safeguards (`You (portal)`) and verify read-only (`Assistant, after your confirmation`)
+2. Look for an existing budget, including the billing account scope; create one only if there is none (`You (portal)`)
 3. Validate parameters locally with `scripts/validate_params.py` and check `keyVaultName` rules (`Assistant, after your confirmation`)
 4. Build `infra/main.bicep` locally and verify Key Vault purge protection (`Assistant, after your confirmation`)
 5. Check required Resource Providers (`Assistant, after your confirmation`)
-6. Create temporary resource group `rg-lab-security` (`Assistant, after your confirmation`)
-7. Run `az deployment group validate` (`Assistant, after your confirmation`)
-8. Save sanitized validation output (`Assistant, after your confirmation`)
-9. Confirm resource group name and delete `rg-lab-security` (`Assistant, after your confirmation`)
-10. **STOP** before `az deployment group what-if` / `az deployment group create`
+6. Choose the target resource group: an existing one, or a new `rg-lab-security` (`Assistant, after your confirmation`)
+7. Run `az deployment group validate`, then `what-if` (`Assistant, after your confirmation`)
+8. Save sanitized evidence (`Assistant, after your confirmation`)
+9. Only if Step 6 created `rg-lab-security`: confirm it is empty and delete it (`Assistant, after your confirmation`)
+10. **STOP** before `az deployment group create`
 
 ---
 
@@ -104,18 +104,33 @@ Portal path documented in [Tutorial: Create and manage budgets](https://learn.mi
 
 ### Step 2.2 — Assistant, after your confirmation: Confirm budget read-only via CLI
 
+Run this **before** creating anything in Step 2.1, so you do not add a duplicate.
+
 ```bash
+# 1. Subscription scope only. [] does NOT mean the account has no budget.
 az consumption budget list --output table
+
+# 2. Find the billing account ID (never commit it).
+az rest --method get \
+  --url "https://management.azure.com/providers/Microsoft.Billing/billingAccounts?api-version=2020-05-01" \
+  --query "value[].{id:id, agreement:properties.agreementType}" --output json
+
+# 3. Budgets at the billing account scope. <billing-account-id> is the full
+#    "id" from command 2, starting with /providers/.
+az rest --method get \
+  --url "https://management.azure.com<billing-account-id>/providers/Microsoft.Consumption/budgets?api-version=2023-11-01" \
+  --query "value[].{name:name, grain:properties.timeGrain, spent:properties.currentSpend, alerts:properties.notifications}" \
+  --output json
 ```
 
-- **What it does:** Lists budgets defined at the active subscription scope. (If you scoped a budget to a resource group instead, pass `--resource-group <rg-name>`, or run `az consumption budget show --budget-name <budget-name>`.)
-- **Read-only or creates/modifies something:** Read-only. Requires at least **Cost Management Reader** (or `Reader` / `Contributor` / `Owner`) at the budget scope ([Assign access to Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/assign-access-acm-data)).
+- **What it does:** Looks for budgets at the subscription and billing account scopes. For a resource group budget, add `--resource-group <rg-name>` to command 1. Billing profile and invoice section budgets are separate scopes and were not queried here.
+- **Read-only or creates/modifies something:** Read-only (`GET` only).
 - **Cost:** Free (`$0`).
 - **How to undo:** N/A (read-only).
-- **Expected on success:** A table listing `<budget-name>`, amount, time grain (`Monthly`), and time period. Note: `az consumption` is marked as **in preview and under development** in `azure-cli` ([`az consumption budget`](https://learn.microsoft.com/en-us/cli/azure/consumption/budget)).
+- **Expected on success:** A budget with its time grain, current spend and alert rules. Check `currentSpend.unit`: it may differ from the currency you expect. A billing account budget counts spend beyond this one subscription if the account has more.
 - **Expected on failure:**
-  - Empty output if no budget exists (or if created at a different scope).
-  - An error indicating budgets are not supported for the offer on this account. If so, verify the **Spending Limit** is active in the portal (Step 2.1 fallback) before proceeding.
+  - `[]` at one scope only means no budget **at that scope**.
+  - `AuthorizationFailed` at the billing scope: billing roles are separate from subscription roles, so check in the portal under **Cost Management + Billing**.
 
 ---
 
@@ -183,7 +198,7 @@ az bicep build --file infra/main.bicep --stdout > /tmp/main.json && \
 - `Microsoft.Storage` (Storage account)
 - `Microsoft.KeyVault` (Key Vault)
 
-If any of these namespaces is `NotRegistered` on your subscription, `az deployment group validate` (or a caller lacking subscription-level `/register/action` permission) can fail with `MissingSubscriptionRegistration` (`The subscription is not registered to use namespace '...'`) ([Resource providers and types](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-providers-and-types)). Note: `az deployment group create` normally auto-registers explicit template providers when the caller has subscription-level registration permission, whereas preflight `validate` or scoped roles can require prior registration. Whether these three providers are currently registered on your subscription is **not confirmed**.
+If any of these namespaces is `NotRegistered` on your subscription, `az deployment group validate` (or a caller lacking subscription-level `/register/action` permission) can fail with `MissingSubscriptionRegistration` (`The subscription is not registered to use namespace '...'`) ([Resource providers and types](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-providers-and-types)). Note: `az deployment group create` normally auto-registers explicit template providers when the caller has subscription-level registration permission, whereas preflight `validate` or scoped roles can require prior registration. On 2026-12-31 all three showed `Registered` on the subscription used here; check yours.
 
 ### Step 5.1 — Assistant, after your confirmation: Check provider registration state (read-only)
 
@@ -216,9 +231,19 @@ az provider register --namespace <missing-namespace> --wait
 
 ---
 
-## Step 6 — Create Temporary Resource Group for Validation
+## Step 6 — Choose the Target Resource Group
 
-`az deployment group validate` requires an **existing** target resource group (`--resource-group` / `-g`). Creating a resource group is a real change on the Azure account, so it requires its own explicit confirmation.
+`az deployment group validate` and `what-if` require an **existing** resource group (`--resource-group` / `-g`), but neither creates anything inside it. So you have two options.
+
+**Option A: use an existing resource group (no change to the account).** This is what was run on 2026-12-31.
+
+- Keep the default `--mode Incremental`. **Never** pass `--mode Complete`: a Complete mode deployment deletes resources that are in the group but not in the template ([deployment modes](https://learn.microsoft.com/en-us/azure/azure-resource-manager/templates/deployment-modes)).
+- The template takes its region from the group (`resourceGroup().location`), so the group must be in the region you want to check.
+- Check that the group has nothing named `nsg-lab-vm` or `vnet-lab`: in `what-if`, every template resource should show `Create`, never `Modify`.
+- Save `az resource list --resource-group <existing-rg> --output json` before and after, outside the repository, and compare.
+- **Skip Step 9.** Never delete a group you did not create for this run.
+
+**Option B: create `rg-lab-security` (Steps 6.1 and 6.2).** Needed when you have no resource group you can safely use as a target, when the existing ones are in another region, and before a real deployment (a dedicated group is what makes teardown safe). Creating it is a real change, so it requires its own confirmation.
 
 ### Step 6.1 — Assistant, after your confirmation: Check that the name is free
 
@@ -250,7 +275,7 @@ az group create \
 
 ---
 
-## Step 7 — Run `az deployment group validate` (No Deployment)
+## Step 7 — Run `validate` and `what-if` (No Deployment)
 
 ### How `validate`, `what-if`, and `create` differ
 
@@ -267,53 +292,77 @@ az group create \
 
 ### Step 7.1 — Assistant, after your confirmation: Run preflight validation
 
+Work in a private directory, so raw output (which has IDs) stays out of the repository:
+
+```bash
+umask 077
+RAW=$(mktemp -d)
+```
+
 ```bash
 az deployment group validate \
-  --resource-group rg-lab-security \
+  --resource-group <target-rg> \
+  --mode Incremental \
   --template-file infra/main.bicep \
   --parameters adminSourcePrefix=<your-public-ip>/32 \
                storageAccountName=<unique-storage-name> \
                keyVaultName=<unique-keyvault-name> \
-  --output json > /tmp/validate-raw.json
+  --output json > "$RAW/validate.json"
 ```
 
-*(Exact CLI syntax verified via `az deployment group validate --help`. Raw output goes to `/tmp/validate-raw.json` so sensitive fields are never written directly into the repo.)*
+*(For the parameters, `<your-public-ip>/32` is what a deployment would need. For evidence that will be committed, use the documentation address `203.0.113.10/32`.)*
 
 - **What it does:** Compiles [`infra/main.bicep`](../infra/main.bicep) and submits a resource-group preflight validation request to ARM without provisioning any resources.
-- **Read-only or creates/modifies something:** Read-only preflight check; creates **no** NSG, VNet, Storage Account, or Key Vault. (Only requires the empty `rg-lab-security` from Step 6.)
+- **Read-only or creates/modifies something:** Read-only preflight check; creates **no** NSG, VNet, Storage Account, or Key Vault. (Only requires the resource group from Step 6.)
 - **Cost:** Free (`$0`).
-- **How to undo:** `rm -f /tmp/validate-raw.json` (no Azure resources were created).
-- **Expected on success:** Exit code `0`; `/tmp/validate-raw.json` contains `"provisioningState": "Succeeded"` (and validated resource definitions/outputs). Exact `azure-cli 2.94.0` JSON field layout against a live subscription is **not confirmed** until executed.
+- **How to undo:** Nothing to undo in Azure; no resources are created.
+- **Expected on success:** Exit code `0`; `$RAW/validate.json` has `"error": null` and `properties.provisioningState` `"Succeeded"`, with the four resources in `properties.validatedResources` (observed with `azure-cli 2.94.0`).
 - **Expected on failure:**
   - `StorageAccountAlreadyTaken` / `VaultAlreadyExists`: choose another globally unique name and re-validate.
   - `AccountNameInvalid` / `VaultNameInvalid`: check lowercase/hyphen/length rules (Step 3).
   - `MissingSubscriptionRegistration`: return to Step 5.2 to register the reported namespace.
   - `AuthorizationFailed`: check RG/subscription RBAC role (`Contributor` or `Owner` required for default `--validation-level Provider`).
 
----
-
-## Step 8 — Save a Sanitized Validation Result (Optional Evidence)
-
-Before keeping or committing any validation output in the repository, strip **all** identifiers and sensitive values: subscription IDs, tenant IDs, object IDs, email/UPNs, `<your-public-ip>/32`, and any names you do not want published.
-
-If you skip this step, still run `rm -f /tmp/validate-raw.json`: the raw file contains your IP and subscription ID.
-
-### Step 8.1 — Assistant, after your confirmation: Sanitize and inspect before saving
+### Step 7.2 — Assistant, after your confirmation: Preview with `what-if`
 
 ```bash
-python3 -c '
-import json
-data = json.load(open("/tmp/validate-raw.json", encoding="utf-8"))
-print(json.dumps({"provisioningState": data.get("properties", {}).get("provisioningState"), "errorCode": (data.get("error") or {}).get("code")}, indent=2))
-' > evidence/validate-result.json && rm -f /tmp/validate-raw.json
+az deployment group what-if \
+  --resource-group <target-rg> \
+  --mode Incremental \
+  --template-file infra/main.bicep \
+  --parameters adminSourcePrefix=<your-public-ip>/32 \
+               storageAccountName=<unique-storage-name> \
+               keyVaultName=<unique-keyvault-name> \
+  --no-pretty-print --output json > "$RAW/what-if.json"
 ```
 
-- **What it does:** Keeps only `provisioningState` and the error code (error messages can contain resource names) in `evidence/validate-result.json`, and deletes `/tmp/validate-raw.json`.
-- **Read-only or creates/modifies something:** Writes `evidence/validate-result.json` locally in the repository and deletes the raw `/tmp` file. Makes **no** Azure calls.
+- **What it does:** Predicts what a deployment would change. Creates nothing.
 - **Cost:** Free (`$0`).
-- **How to undo:** `rm -f evidence/validate-result.json` (or `git checkout -- evidence/validate-result.json` if previously tracked).
-- **Expected on success:** `evidence/validate-result.json` shows `"provisioningState": "Succeeded"` and `"errorCode": null`, with zero real IDs, IPs, or emails. Manually review the file before any `git add`.
-- **Expected on failure:** `FileNotFoundError` or `JSONDecodeError` if Step 7 failed or `/tmp/validate-raw.json` is empty. Keep `/tmp/validate-raw.json` out of git and inspect the CLI error text without committing secrets.
+- **Expected on success:** `"status": "Succeeded"`; each template resource shows `Create`. Resources already in the group show `Ignore` in Incremental mode.
+- **Stop if** anything shows `Modify` or `Delete`.
+
+---
+
+## Step 8 — Save Sanitized Evidence (Optional)
+
+Raw output contains subscription and tenant IDs and real resource names. [`scripts/sanitize_preflight.py`](../scripts/sanitize_preflight.py) copies only statuses, resource types, planned actions, the template hash and tool versions. It refuses an `adminSourcePrefix` outside the documentation ranges.
+
+### Step 8.1 — Assistant, after your confirmation: Sanitize, then delete the raw files
+
+```bash
+az version --output json > "$RAW/az-version.json"
+az bicep build --file infra/main.bicep --stdout > "$RAW/main.json"
+python3 scripts/sanitize_preflight.py "$RAW/validate.json" "$RAW/what-if.json" \
+  "$RAW/az-version.json" "$RAW/main.json" > "evidence/preflight-$(date +%F).json"
+python3 -m unittest discover -s tests   # checks the evidence for leaks
+rm -rf "$RAW"
+```
+
+- **Read-only or creates/modifies something:** Local files only; no Azure calls.
+- **Cost:** Free (`$0`).
+- **How to undo:** Delete the new `evidence/preflight-*.json` file.
+- **What the evidence proves:** ARM preflight accepted this template at that time, and `what-if` planned only new resources.
+- **What it does not prove:** that a deployment would succeed, that any resource exists, or that the deployed settings were audited. **Nothing was deployed.**
 
 ---
 
@@ -356,28 +405,27 @@ az group delete --name rg-lab-security --yes --no-wait
 
 **STOP HERE.** Do **not** run `az deployment group create` as part of this runbook.
 
-[`infra/main.bicep`](../infra/main.bicep) remains **not yet deployed**. A future deploy runbook/session must separately review `az deployment group what-if`, confirm cost and budget/spending-limit status again, deploy with `az deployment group create`, audit exported JSON offline with `scripts/audit_azure.py`, and delete `rg-lab-security` the same day.
+[`infra/main.bicep`](../infra/main.bicep) remains **not deployed**. A future deploy runbook/session must separately review a fresh `az deployment group what-if`, confirm cost and budget/spending-limit status again, deploy with `az deployment group create`, audit exported JSON offline with `scripts/audit_azure.py`, and delete `rg-lab-security` the same day.
 
 ---
 
 ## Quick Checklist
 
 ### What you click
-1. Sign in to `https://portal.azure.com` → **Cost Management + Billing** → select your **Subscription** scope → **Budgets** → **+ Add**.
-2. Configure `<budget-name>`, `Monthly` reset, start/expiration dates, small amount, **Actual** (e.g., `50%`, `80%`) and **Forecasted** (e.g., `100%`) thresholds, and `<your-email@example.com>`, then **Create**.
-3. **If Free Trial blocks Budgets:** Open **Cost Management + Billing → Credits** (or **Subscriptions → your Free Trial**) to verify **Spending Limit is ON** and check remaining credit.
+1. Only if Step 2.2 finds no budget at any scope: `https://portal.azure.com` → **Cost Management + Billing** → select the scope → **Budgets** → **+ Add**.
+2. If the portal refuses: verify **Spending Limit is ON** and check remaining credit.
 
 ### What the assistant runs after you confirm
-1. `az account show --output table` — confirm personal Free Trial subscription.
-2. `az consumption budget list --output table` — read-only confirmation of budget (or of the portal's refusal).
-3. `python3 scripts/validate_params.py <your-public-ip>/32 <unique-storage-name>` — local guard (plus manual check of `<unique-keyvault-name>` rules).
-4. `az bicep build --file infra/main.bicep --stdout > /tmp/main.json && python3 scripts/check_purge_protection.py /tmp/main.json && rm -f /tmp/main.json` — local Bicep build & purge-protection check.
-5. `az provider show --namespace ...` (and `az provider register --namespace <ns> --wait` only if `NotRegistered`, with separate confirmation).
-6. `az group exists --name rg-lab-security` (stop if `true`), then `az group create --name rg-lab-security --location brazilsouth --tags owner=lab purpose=security-lab expiry=<YYYY-MM-DD>` — create temporary empty RG (separate confirmation).
-7. `az deployment group validate --resource-group rg-lab-security --template-file infra/main.bicep --parameters ...` — preflight validation only, no resources created.
-8. Save sanitized summary (`provisioningState` / error code) to `evidence/validate-result.json` and remove `/tmp/validate-raw.json`.
-9. `az group show --name rg-lab-security --output table` `az resource list --resource-group rg-lab-security --output table` (must be empty), then `az group delete --name rg-lab-security --yes --no-wait`.
-10. **STOP before `az deployment group create`** (out of scope).
+1. `az account show --output table`.
+2. `az consumption budget list`, then the billing account queries of Step 2.2.
+3. `scripts/validate_params.py`, plus the manual `keyVaultName` check.
+4. `az bicep build` and `scripts/check_purge_protection.py`.
+5. `az provider show` for the three namespaces (register only if `NotRegistered`, with separate confirmation).
+6. Pick an existing group, or `az group exists` and `az group create` (separate confirmation).
+7. `az resource list` (before), `validate`, `what-if`, `az resource list` (after).
+8. `scripts/sanitize_preflight.py`, then delete the raw files.
+9. Only if step 6 created it: check `rg-lab-security` is empty, then `az group delete`.
+10. **STOP before `az deployment group create`.**
 
 ---
 
@@ -391,5 +439,7 @@ az group delete --name rg-lab-security --yes --no-wait
 - [`az consumption budget` CLI reference](https://learn.microsoft.com/en-us/cli/azure/consumption/budget)
 - [`az deployment group` CLI reference](https://learn.microsoft.com/en-us/cli/azure/deployment/group)
 - [Deploy Bicep files with Azure CLI](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-cli)
+- [Azure Resource Manager deployment modes](https://learn.microsoft.com/en-us/azure/azure-resource-manager/templates/deployment-modes)
+- [Understand and work with scopes](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-work-scopes)
 - [Resource providers and types](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-providers-and-types)
 - [Naming rules and restrictions for Azure resources](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-name-rules)
