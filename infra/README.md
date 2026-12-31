@@ -1,6 +1,9 @@
 # Infrastructure as Code — Secure Baseline (Bicep)
 
-**Status:** Template ready, not yet deployed. This is DevOps/Infra
+**Status:** Validated with ARM preflight, not deployed. `validate` and
+`what-if` passed on 2026-12-31
+([evidence](../evidence/preflight-2026-12-31.json)); no resource from this
+template has been created. This is DevOps/Infra
 proof: the same controls the audit tool checks, expressed as code.
 
 ## What it creates

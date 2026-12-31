@@ -9,3 +9,5 @@ venv/
 # Sanitized samples are named sample-*.json and are allowed.
 evidence/*.json
 !evidence/sample-*.json
+# Written by scripts/sanitize_preflight.py; checked by the tests.
+!evidence/preflight-*.json

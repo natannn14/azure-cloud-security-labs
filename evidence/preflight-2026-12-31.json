@@ -1,0 +1,43 @@
+{
+  "capturedAt": "2026-12-31T23:41:12.724736+00:00",
+  "azureCli": "2.94.0",
+  "bicep": "0.49.2",
+  "adminSourcePrefix": "203.0.113.10/32",
+  "validate": {
+    "provisioningState": "Succeeded",
+    "errorCode": null,
+    "mode": "Incremental",
+    "templateHash": "11475583372671594346",
+    "resourceTypes": [
+      "Microsoft.KeyVault/vaults",
+      "Microsoft.Network/networkSecurityGroups",
+      "Microsoft.Network/virtualNetworks",
+      "Microsoft.Storage/storageAccounts"
+    ]
+  },
+  "whatIf": {
+    "status": "Succeeded",
+    "errorCode": null,
+    "templateResources": [
+      {
+        "type": "Microsoft.KeyVault/vaults",
+        "changeType": "Create"
+      },
+      {
+        "type": "Microsoft.Network/networkSecurityGroups",
+        "changeType": "Create"
+      },
+      {
+        "type": "Microsoft.Network/virtualNetworks",
+        "changeType": "Create"
+      },
+      {
+        "type": "Microsoft.Storage/storageAccounts",
+        "changeType": "Create"
+      }
+    ],
+    "otherResourcesInGroup": {
+      "Ignore": 1
+    }
+  }
+}
