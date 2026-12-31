@@ -75,6 +75,8 @@ def rule(**overrides):
         "protocol": "Tcp",
         "sourceAddressPrefix": "*",
         "destinationPortRange": "22",
+        "destinationAddressPrefix": "*",
+        "sourcePortRange": "*",
     }
     base.update(overrides)
     return base
@@ -145,6 +147,129 @@ class TestNsgBlindSpots(unittest.TestCase):
 
     def test_outbound_rules_are_ignored(self):
         self.assertEqual(audit.audit_nsgs(nsg(rule(direction="Outbound"))), [])
+
+
+class TestNsgPartialDeny(unittest.TestCase):
+    """A Deny hides an Allow only if it blocks everything the Allow lets in."""
+
+    def audit_pair(self, allow=None, *denies, **deny):
+        """Findings for an Allow at 200 behind Denies at 100, 101, ..."""
+        denies = denies or ({},)
+        if deny:
+            denies = (deny,)
+        rules = [
+            rule(**{"access": "Deny", "name": f"d{i}", "priority": 100 + i, **d})
+            for i, d in enumerate(denies)
+        ]
+        return audit.audit_nsgs(nsg(*rules, rule(**{"priority": 200, **(allow or {})})))
+
+    def assertExposed(self, findings, ports="22"):
+        self.assertEqual(len(findings), 1)
+        self.assertIn(f"allows {ports} from", findings[0]["detail"])
+
+    def test_udp_deny_does_not_hide_tcp_ssh(self):
+        self.assertExposed(self.audit_pair(protocol="Udp"))
+
+    def test_udp_deny_does_not_hide_ssh_allowed_on_any_protocol(self):
+        self.assertExposed(self.audit_pair({"protocol": "*"}, protocol="Udp"))
+
+    def test_tcp_deny_closes_ssh_allowed_on_any_protocol(self):
+        self.assertEqual(self.audit_pair({"protocol": "*"}, protocol="TCP"), [])
+
+    def test_one_protocol_is_not_enough_for_rdp(self):
+        rdp = {"protocol": "*", "destinationPortRange": "3389"}
+        for protocol in ("Tcp", "Udp"):
+            deny = {"protocol": protocol, "destinationPortRange": "3389"}
+            self.assertExposed(self.audit_pair(rdp, deny), "3389")
+
+    def test_tcp_and_udp_denies_together_close_rdp(self):
+        rdp = {"protocol": "*", "destinationPortRange": "3389"}
+        denies = [{"protocol": p, "destinationPortRange": "3389"} for p in ("Tcp", "Udp")]
+        self.assertEqual(self.audit_pair(rdp, *denies), [])
+
+    def test_tcp_deny_closes_ssh_but_leaves_rdp_over_udp(self):
+        both = {"protocol": "*", "destinationPortRange": "*"}
+        self.assertExposed(self.audit_pair(both, destinationPortRange="*"), "3389")
+
+    def test_deny_for_one_destination_does_not_hide_the_allow(self):
+        self.assertExposed(self.audit_pair(destinationAddressPrefix="10.0.0.4"))
+
+    def test_plural_destinations_must_all_be_covered(self):
+        allow = {"destinationAddressPrefix": "", "destinationAddressPrefixes": ["10.0.0.4", "10.0.1.4"]}
+        self.assertExposed(self.audit_pair(allow, destinationAddressPrefix="10.0.0.0/24"))
+        self.assertEqual(self.audit_pair(allow, destinationAddressPrefix="10.0.0.0/16"), [])
+        deny = {"destinationAddressPrefix": "", "destinationAddressPrefixes": ["10.0.0.4", "10.0.1.4"]}
+        self.assertEqual(self.audit_pair(allow, deny), [])
+
+    def test_application_security_groups_are_matched_by_id(self):
+        def to(*names):
+            return {
+                "destinationAddressPrefix": "",
+                "destinationApplicationSecurityGroups": [{"id": n} for n in names],
+            }
+
+        self.assertExposed(self.audit_pair(None, to("web")))
+        self.assertExposed(self.audit_pair(to("web"), to("db")))
+        self.assertExposed(self.audit_pair(to("web", "db"), to("web")))
+        self.assertEqual(self.audit_pair(to("web"), to("WEB")), [])
+        self.assertEqual(self.audit_pair(to("web"), destinationAddressPrefix="*"), [])
+
+    def test_application_security_groups_without_an_id_never_match(self):
+        unknown = {"destinationAddressPrefix": "", "destinationApplicationSecurityGroups": [{}]}
+        self.assertExposed(self.audit_pair(unknown, unknown))
+
+    def test_ipv4_deny_does_not_hide_an_ipv6_allow(self):
+        self.assertExposed(self.audit_pair({"sourceAddressPrefix": "::/0"}, sourceAddressPrefix="0.0.0.0/0"))
+
+    def test_ipv4_deny_does_not_hide_an_allow_from_any_or_internet(self):
+        for source in ("*", "Internet"):
+            allow = {"sourceAddressPrefix": source}
+            self.assertExposed(self.audit_pair(allow, sourceAddressPrefix="0.0.0.0/0"))
+
+    def test_ipv6_deny_does_not_hide_an_ipv4_allow(self):
+        self.assertExposed(self.audit_pair({"sourceAddressPrefix": "0.0.0.0/0"}, sourceAddressPrefix="::/0"))
+
+    def test_deny_from_any_or_internet_covers_both_ip_versions(self):
+        for deny in ("*", "Internet"):
+            for allow in ("*", "Internet", "0.0.0.0/0", "::/0"):
+                findings = self.audit_pair({"sourceAddressPrefix": allow}, sourceAddressPrefix=deny)
+                self.assertEqual(findings, [], f"deny {deny}, allow {allow}")
+
+    def test_ipv4_and_ipv6_denies_add_up(self):
+        v4, v6 = {"sourceAddressPrefix": "0.0.0.0/0"}, {"sourceAddressPrefix": "::/0"}
+        self.assertEqual(self.audit_pair(None, v4, v6), [])
+        plural = {"sourceAddressPrefix": "", "sourceAddressPrefixes": ["0.0.0.0/0", "::/0"]}
+        self.assertEqual(self.audit_pair(None, plural), [])
+
+    def test_deny_for_one_source_port_does_not_hide_the_allow(self):
+        self.assertExposed(self.audit_pair(sourcePortRange="1000"))
+        self.assertExposed(self.audit_pair(sourcePortRange="", sourcePortRanges=["1000", "2000-3000"]))
+
+    def test_deny_covering_the_allowed_source_ports_cancels_it(self):
+        self.assertEqual(self.audit_pair({"sourcePortRange": "1000"}, sourcePortRange="1-2000"), [])
+        self.assertEqual(self.audit_pair(sourcePortRange="0-65535"), [])
+        self.assertEqual(self.audit_pair(sourcePortRange="", sourcePortRanges=["*"]), [])
+
+    def test_fields_missing_from_a_deny_are_not_full_coverage(self):
+        for field in ("protocol", "destinationAddressPrefix", "sourcePortRange", "sourceAddressPrefix"):
+            self.assertExposed(self.audit_pair(**{field: None}))
+
+    def test_fields_missing_from_an_allow_are_taken_as_the_widest(self):
+        no_destination = {"destinationAddressPrefix": None}
+        self.assertExposed(self.audit_pair(no_destination, destinationAddressPrefix="10.0.0.4"))
+        self.assertExposed(self.audit_pair({"sourcePortRange": None}, sourcePortRange="1000"))
+        self.assertEqual(self.audit_pair({**no_destination, "sourcePortRange": None, "protocol": None}), [])
+
+    def test_partial_denies_on_different_dimensions_are_not_combined(self):
+        allow = {"destinationAddressPrefix": "", "destinationAddressPrefixes": ["10.0.0.4", "10.0.0.5"]}
+        denies = [{"destinationAddressPrefix": a} for a in ("10.0.0.4", "10.0.0.5")]
+        self.assertExposed(self.audit_pair(allow, *denies))
+
+    def test_full_deny_cancels_the_allow(self):
+        self.assertEqual(self.audit_pair(protocol="*", destinationPortRange="*"), [])
+
+    def test_full_deny_with_a_later_priority_does_not_cancel(self):
+        self.assertExposed(self.audit_pair(priority=300, protocol="*"))
 
 
 class TestStorageDefaults(unittest.TestCase):
