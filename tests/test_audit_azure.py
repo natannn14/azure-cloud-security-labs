@@ -272,6 +272,48 @@ class TestNsgPartialDeny(unittest.TestCase):
         self.assertExposed(self.audit_pair(priority=300, protocol="*"))
 
 
+class TestNsgAllowProtocol(unittest.TestCase):
+    """SSH is TCP; RDP is TCP and UDP. Other Allows do not open them."""
+
+    def exposed(self, protocol, ports, **overrides):
+        """The admin ports reported for one Allow, e.g. "22,3389", or ""."""
+        allow = rule(protocol=protocol, destinationPortRange=ports, **overrides)
+        findings = audit.audit_nsgs(nsg(allow))
+        return findings[0]["detail"].split("allows ")[1].split(" from")[0] if findings else ""
+
+    def test_udp_icmp_esp_and_ah_do_not_open_ssh(self):
+        for protocol in ("Udp", "Icmp", "Esp", "Ah"):
+            self.assertEqual(self.exposed(protocol, "22"), "", protocol)
+
+    def test_udp_still_opens_rdp(self):
+        self.assertEqual(self.exposed("Udp", "3389"), "3389")
+
+    def test_icmp_esp_and_ah_do_not_open_rdp(self):
+        for protocol in ("Icmp", "Esp", "Ah"):
+            self.assertEqual(self.exposed(protocol, "3389"), "", protocol)
+
+    def test_udp_on_all_ports_reports_only_rdp(self):
+        self.assertEqual(self.exposed("Udp", "0-65535"), "3389")
+
+    def test_tcp_and_any_protocol_open_both(self):
+        for protocol in ("Tcp", "*"):
+            self.assertEqual(self.exposed(protocol, "0-65535"), "22,3389", protocol)
+
+    def test_protocol_case_does_not_matter(self):
+        for protocol in ("udp", "UDP", "icmp", "ICMP", "esp", "AH"):
+            self.assertEqual(self.exposed(protocol, "22"), "", protocol)
+        for protocol in ("tcp", "TCP"):
+            self.assertEqual(self.exposed(protocol, "22"), "22", protocol)
+
+    def test_missing_or_unknown_protocol_is_reported(self):
+        for protocol in (None, "", "Sctp", "6"):
+            self.assertEqual(self.exposed(protocol, "0-65535"), "22,3389", repr(protocol))
+
+    def test_allow_without_a_priority_still_depends_on_protocol(self):
+        self.assertEqual(self.exposed("Udp", "22", priority=None), "")
+        self.assertEqual(self.exposed("Tcp", "22", priority=None), "22")
+
+
 class TestStorageDefaults(unittest.TestCase):
     def test_null_shared_key_and_blob_access_are_not_treated_as_safe(self):
         found = types(audit.audit_storage([hardened_storage(allowSharedKeyAccess=None, allowBlobPublicAccess=None)]))

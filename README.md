@@ -64,7 +64,7 @@ Template and audit tooling ready and tested in CI. Live Azure execution is the n
 | VNet / NSG perimeter defense | `03-networking-nsg-bastion/`, NSG audit checks |
 | Storage & Key Vault hardening | `04-storage-keyvault/`, storage audit checks |
 | Defender / Log Analytics / KQL | `05-monitoring-defender/`, `queries/kql/` |
-| Python automation & testing | `scripts/audit_azure.py`, `tests/` (61 unit tests) |
+| Python automation & testing | `scripts/audit_azure.py`, `tests/` (69 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
 | Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (not yet deployed) |
 
@@ -100,8 +100,12 @@ used to slip through: port ranges such as `20-30`, the internet as a later entry
 source list, an earlier partial Deny that must not hide an Allow, `User Access
 Administrator`, and Owner at management-group scope.
 
+SSH is TCP and RDP is TCP and UDP, so a UDP Allow is reported only for 3389, and an
+ICMP, ESP or AH Allow for neither port. A missing or unrecognized Allow protocol is
+treated as `*`.
+
 An earlier Deny cancels an internet Allow on SSH or RDP only when it blocks all of it:
-protocol (SSH is TCP; RDP is TCP and UDP), source, destination and source port. A Deny
+protocol, source, destination and source port. A Deny
 from `0.0.0.0/0` does not cancel an Allow from `*` or `Internet`, because IPv6 is left
 open; this is reported even if the network has no IPv6 today.
 
