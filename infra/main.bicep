@@ -117,7 +117,8 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     enableRbacAuthorization: true
     enableSoftDelete: true
     softDeleteRetentionInDays: 7
-    enablePurgeProtection: enablePurgeProtection
+    // Azure does not accept false here: send true, or null to omit it.
+    enablePurgeProtection: enablePurgeProtection ? true : null
     publicNetworkAccess: 'Disabled'
     networkAcls: {
       defaultAction: 'Deny'

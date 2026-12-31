@@ -7,13 +7,18 @@ proof: the same controls the audit tool checks, expressed as code.
 - **NSG** `nsg-lab-vm`, associated to subnet `snet-lab-vm` in
   `vnet-lab` (an unassociated NSG protects nothing): SSH allowed
   only from `adminSourcePrefix`, explicitly denied from the Internet.
-  Deployment asserts the admin prefix is never `0.0.0.0/0` or `*`.
+  The template itself does not block `0.0.0.0/0` or `*` (Bicep
+  `assert` is experimental, so it was removed). The check is
+  `scripts/validate_params.py`, run before what-if; anyone calling
+  `az` directly can skip it.
 - **Storage account:** anonymous blob access off, shared-key access
   off, TLS 1.2 minimum, HTTPS only, public network access disabled.
 - **Key Vault:** RBAC authorization, soft-delete on, public network
   access disabled. Purge protection is a parameter defaulting to
   false because it is irreversible and would block same-day lab
-  teardown; enable it outside disposable labs.
+  teardown; enable it outside disposable labs. When false, the
+  property is omitted from the template, because Azure does not
+  accept `false` for it.
 
 These match the findings in `scripts/audit_azure.py`, so the loop is:
 audit finds it, Bicep prevents it, audit verifies it.
@@ -23,6 +28,10 @@ audit finds it, Bicep prevents it, audit verifies it.
 az account show --output table   # confirm lab subscription first
 az group create --name rg-lab-security --location brazilsouth \
   --tags owner=lab purpose=security-lab expiry=YYYY-MM-DD
+
+# Refuses an internet-wide admin prefix or a bad storage name.
+# Stop here if it reports an error:
+python3 scripts/validate_params.py <your-ip>/32 <unique-name>
 
 # Preview only, creates nothing:
 az deployment group what-if -g rg-lab-security -f infra/main.bicep \
