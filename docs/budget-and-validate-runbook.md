@@ -24,17 +24,19 @@ Before configuring alerts, keep these verified Azure platform behaviors straight
 1. **A budget only notifies; it does NOT stop spending.**
    - Azure Cost Management budgets send emails (or trigger optional Action Groups) when thresholds are crossed. Creating a budget **never** stops, deallocates, or blocks Azure resources on its own ([Tutorial: Create and manage budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets)).
 2. **Cost data is delayed (not real-time).**
-   - Usage and cost data typically appears in Cost Management within **8 to 24 hours** for EA/MCA agreements and **up to 72 hours** for Pay-As-You-Go offers. Newly created subscriptions can take **up to 48 hours** for Cost Management features and data to initialize ([Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgmt-data)).
+   - Usage and cost data typically appears in Cost Management within **8 to 24 hours** for EA/MCA agreements and **up to 72 hours** for Pay-As-You-Go offers. Newly created subscriptions can take **up to 48 hours** for Cost Management features and data to initialize ([Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data)).
    - Budgets are evaluated **every 24 hours**, and alert emails are normally sent within an hour of evaluation ([Tutorial: Create and manage budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets)).
    - Because of this lag, a budget alert cannot prevent same-day overspend. Always tear down lab resource groups the same day ([`docs/cost-and-safety.md`](cost-and-safety.md)).
 3. **Budget vs. Spending Limit:**
-   - **Spending Limit** (enabled by default on Free Trial offers) is a hard platform cap equal to your promotional credit (e.g., USD 200 for 30 days) that **disables services** for the rest of the billing period when credits are exhausted or the trial expires ([Azure spending limit](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit)). Brief sync delays between metering and billing can still occur, so same-day teardown remains mandatory.
+   - **Spending Limit** (enabled by default on Free Trial offers) is a platform cap equal to your promotional credit (e.g., USD 200 for 30 days) that **disables services** for the rest of the billing period when credits are exhausted or the trial expires ([Azure spending limit](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit)). Some Azure Marketplace and other external services are billed separately even with the limit on (same source). Brief sync delays between metering and billing can still occur, so same-day teardown remains mandatory.
    - **Budget** is a customizable monitoring threshold (`Monthly`, `Quarterly`, or `Annually`) that alerts on **Actual** or **Forecasted** spend without disabling anything.
-   - Also note: Cost Management tracks gross consumption and does **not** subtract Free Trial promotional credits from Cost Analysis / budget calculations ([Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgmt-data)).
+   - Also note: Cost Management tracks gross consumption and does **not** subtract Free Trial promotional credits from Cost Analysis / budget calculations ([Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data)).
 
-### Free Trial Restriction & Official Alternative
+### Budgets on a Free Trial: Not Confirmed, and the Alternative
 
-- **Free Trial (`MS-AZR-0044P`) restriction:** Microsoft Learn lists Free Trial (`MS-AZR-0044P`) as **unsupported** for full native Cost Management features ([Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgmt-data)). Depending on the account state, attempting to open or create a budget under a Free Trial may fail with `"Cost Management budgets is not supported for this account. Please change to another scope"`. Whether your specific subscription permits portal budget creation right now is **not confirmed** until you check in the portal.
+- **What Microsoft documents:** Free Trial (`MS-AZR-0044P`) is in the list of offers **supported** by Cost Management ([Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data)). That list is about cost data; it does not say whether budgets work on this offer.
+- **What a user reported:** a [Microsoft Q&A thread](https://learn.microsoft.com/en-us/answers/questions/2134000/i-am-not-able-to-create-budget-alert-despite-of-se) shows the portal refusing a budget on a Free Trial with `Cost Management budgets is not supported for this account`. This is a community answer, not product documentation.
+- **So:** whether your subscription accepts a budget is **not confirmed** until you try it in the portal.
 - **Official alternatives if Budgets are blocked on Free Trial:**
   1. **Keep the Free Trial Spending Limit ON** and monitor remaining promotional credit in the portal under **Cost Management + Billing → Credits** (or **Subscriptions → your Free Trial subscription → Spending rate and forecast / Credits**) ([Azure spending limit](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit)).
   2. **Upgrade to Pay-As-You-Go** only if you intentionally want full Cost Management budgets and understand the trade-off: upgrading **removes** the Free Trial Spending Limit, so you must create a budget immediately afterward (and allow up to 24–48 hours if Cost Management data is still initializing) ([Upgrade your Azure subscription](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/upgrade-azure-subscription)).
@@ -107,13 +109,13 @@ az consumption budget list --output table
 ```
 
 - **What it does:** Lists budgets defined at the active subscription scope. (If you scoped a budget to a resource group instead, pass `--resource-group <rg-name>`, or run `az consumption budget show --budget-name <budget-name>`.)
-- **Read-only or creates/modifies something:** Read-only. Requires at least **Cost Management Reader** (or `Reader` / `Contributor` / `Owner`) at the budget scope ([Assign access to Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/assign-access-cost-data)).
+- **Read-only or creates/modifies something:** Read-only. Requires at least **Cost Management Reader** (or `Reader` / `Contributor` / `Owner`) at the budget scope ([Assign access to Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/assign-access-acm-data)).
 - **Cost:** Free (`$0`).
 - **How to undo:** N/A (read-only).
 - **Expected on success:** A table listing `<budget-name>`, amount, time grain (`Monthly`), and time period. Note: `az consumption` is marked as **in preview and under development** in `azure-cli` ([`az consumption budget`](https://learn.microsoft.com/en-us/cli/azure/consumption/budget)).
 - **Expected on failure:**
-  - Empty output `[]` if no budget exists (or if created at a different scope).
-  - An error indicating budgets are not supported for the offer on a Free Trial (`MS-AZR-0044P`). If so, verify the **Spending Limit** is active in the portal (Step 2.1 fallback) before proceeding.
+  - Empty output if no budget exists (or if created at a different scope).
+  - An error indicating budgets are not supported for the offer on this account. If so, verify the **Spending Limit** is active in the portal (Step 2.1 fallback) before proceeding.
 
 ---
 
@@ -218,7 +220,17 @@ az provider register --namespace <missing-namespace> --wait
 
 `az deployment group validate` requires an **existing** target resource group (`--resource-group` / `-g`). Creating a resource group is a real change on the Azure account, so it requires its own explicit confirmation.
 
-### Step 6.1 — Assistant, after your confirmation: Create `rg-lab-security`
+### Step 6.1 — Assistant, after your confirmation: Check that the name is free
+
+```bash
+az group exists --name rg-lab-security
+```
+
+- **What it does:** Prints `true` or `false`. Read-only, free, nothing to undo.
+- **`false`:** continue.
+- **`true`:** **stop.** The group is not from this runbook. Creating it again would change its tags, and Step 9 would delete whatever is inside it. Decide what it is first.
+
+### Step 6.2 — Assistant, after your confirmation: Create `rg-lab-security`
 
 ```bash
 az group create \
@@ -284,23 +296,23 @@ az deployment group validate \
 
 Before keeping or committing any validation output in the repository, strip **all** identifiers and sensitive values: subscription IDs, tenant IDs, object IDs, email/UPNs, `<your-public-ip>/32`, and any names you do not want published.
 
+If you skip this step, still run `rm -f /tmp/validate-raw.json`: the raw file contains your IP and subscription ID.
+
 ### Step 8.1 — Assistant, after your confirmation: Sanitize and inspect before saving
 
 ```bash
 python3 -c '
-import json, re
-text = open("/tmp/validate-raw.json", encoding="utf-8").read()
-text = re.sub(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "00000000-0000-0000-0000-000000000000", text)
-data = json.loads(text)
-print(json.dumps({"provisioningState": data.get("properties", {}).get("provisioningState"), "error": data.get("error")}, indent=2))
+import json
+data = json.load(open("/tmp/validate-raw.json", encoding="utf-8"))
+print(json.dumps({"provisioningState": data.get("properties", {}).get("provisioningState"), "errorCode": (data.get("error") or {}).get("code")}, indent=2))
 ' > evidence/validate-result.json && rm -f /tmp/validate-raw.json
 ```
 
-- **What it does:** Extracts only the non-sensitive `provisioningState` / `error` summary with UUIDs zeroed out into `evidence/validate-result.json`, and deletes `/tmp/validate-raw.json`.
+- **What it does:** Keeps only `provisioningState` and the error code (error messages can contain resource names) in `evidence/validate-result.json`, and deletes `/tmp/validate-raw.json`.
 - **Read-only or creates/modifies something:** Writes `evidence/validate-result.json` locally in the repository and deletes the raw `/tmp` file. Makes **no** Azure calls.
 - **Cost:** Free (`$0`).
 - **How to undo:** `rm -f evidence/validate-result.json` (or `git checkout -- evidence/validate-result.json` if previously tracked).
-- **Expected on success:** `evidence/validate-result.json` shows `"provisioningState": "Succeeded"` and `"error": null`, with zero real IDs, IPs, or emails. Manually review the file before any `git add`.
+- **Expected on success:** `evidence/validate-result.json` shows `"provisioningState": "Succeeded"` and `"errorCode": null`, with zero real IDs, IPs, or emails. Manually review the file before any `git add`.
 - **Expected on failure:** `FileNotFoundError` or `JSONDecodeError` if Step 7 failed or `/tmp/validate-raw.json` is empty. Keep `/tmp/validate-raw.json` out of git and inspect the CLI error text without committing secrets.
 
 ---
@@ -324,6 +336,8 @@ az group show --name rg-lab-security --output table && \
 - **Expected on failure:** `ResourceGroupNotFound` if `rg-lab-security` was never created or already deleted.
 
 ### Step 9.2 — Assistant, after your confirmation: Delete `rg-lab-security`
+
+Run this **only if** Step 9.1 listed no resources and Step 6 created the group in this session. Otherwise stop.
 
 ```bash
 az group delete --name rg-lab-security --yes --no-wait
@@ -355,14 +369,14 @@ az group delete --name rg-lab-security --yes --no-wait
 
 ### What the assistant runs after you confirm
 1. `az account show --output table` — confirm personal Free Trial subscription.
-2. `az consumption budget list --output table` — read-only confirmation of budget (or confirm Free Trial restriction).
+2. `az consumption budget list --output table` — read-only confirmation of budget (or of the portal's refusal).
 3. `python3 scripts/validate_params.py <your-public-ip>/32 <unique-storage-name>` — local guard (plus manual check of `<unique-keyvault-name>` rules).
 4. `az bicep build --file infra/main.bicep --stdout > /tmp/main.json && python3 scripts/check_purge_protection.py /tmp/main.json && rm -f /tmp/main.json` — local Bicep build & purge-protection check.
 5. `az provider show --namespace ...` (and `az provider register --namespace <ns> --wait` only if `NotRegistered`, with separate confirmation).
-6. `az group create --name rg-lab-security --location brazilsouth --tags owner=lab purpose=security-lab expiry=<YYYY-MM-DD>` — create temporary empty RG (separate confirmation).
+6. `az group exists --name rg-lab-security` (stop if `true`), then `az group create --name rg-lab-security --location brazilsouth --tags owner=lab purpose=security-lab expiry=<YYYY-MM-DD>` — create temporary empty RG (separate confirmation).
 7. `az deployment group validate --resource-group rg-lab-security --template-file infra/main.bicep --parameters ...` — preflight validation only, no resources created.
-8. Save sanitized summary (`provisioningState` / zeroed UUIDs) to `evidence/validate-result.json` and remove `/tmp/validate-raw.json`.
-9. `az group show --name rg-lab-security --output table` then `az group delete --name rg-lab-security --yes --no-wait` — confirm name and delete temporary RG.
+8. Save sanitized summary (`provisioningState` / error code) to `evidence/validate-result.json` and remove `/tmp/validate-raw.json`.
+9. `az group show --name rg-lab-security --output table` `az resource list --resource-group rg-lab-security --output table` (must be empty), then `az group delete --name rg-lab-security --yes --no-wait`.
 10. **STOP before `az deployment group create`** (out of scope).
 
 ---
@@ -370,8 +384,8 @@ az group delete --name rg-lab-security --yes --no-wait
 ## Official References
 
 - [Tutorial: Create and manage budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets)
-- [Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgmt-data)
-- [Assign access to Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/assign-access-cost-data)
+- [Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data)
+- [Assign access to Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/assign-access-acm-data)
 - [Azure spending limit](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit)
 - [Upgrade your Azure subscription](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/upgrade-azure-subscription)
 - [`az consumption budget` CLI reference](https://learn.microsoft.com/en-us/cli/azure/consumption/budget)
