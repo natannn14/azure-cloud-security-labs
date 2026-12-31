@@ -16,7 +16,17 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -v
       - name: Bicep build (validate template)
-        run: az bicep build --file infra/main.bicep --stdout > /dev/null
+        run: az bicep build --file infra/main.bicep --stdout > "$RUNNER_TEMP/main.json"
+      - name: Key Vault never gets enablePurgeProtection false
+        run: python scripts/check_purge_protection.py "$RUNNER_TEMP/main.json"
+      - name: Purge protection check rejects the old template
+        run: |
+          sed 's/enablePurgeProtection ? true : null$/enablePurgeProtection/' infra/main.bicep > "$RUNNER_TEMP/old.bicep"
+          grep -Eq '^ *enablePurgeProtection: enablePurgeProtection$' "$RUNNER_TEMP/old.bicep"
+          az bicep build --file "$RUNNER_TEMP/old.bicep" --stdout > "$RUNNER_TEMP/old.json"
+          if python scripts/check_purge_protection.py "$RUNNER_TEMP/old.json" > "$RUNNER_TEMP/old.txt"; then echo 'check accepted the old template'; exit 1; fi
+          cat "$RUNNER_TEMP/old.txt"
+          grep -F "enablePurgeProtection is \"[parameters('enablePurgeProtection')]\"" "$RUNNER_TEMP/old.txt"
       - name: Param guard rejects internet-wide SSH
         run: |
           python scripts/validate_params.py 203.0.113.10/32 labstorage123
