@@ -16,8 +16,12 @@ Checks (lab baseline, not a compliance verdict):
   - NSG inbound Allow reaching SSH/RDP (22/3389) from the Internet, `*`,
     0.0.0.0/0 or ::/0, including port ranges such as 20-30 or 0-65535 and
     source lists where the internet is not the first entry. An Allow is
-    skipped when a lower-priority-number Deny for the same port and an open
-    source comes before it.
+    skipped for a port only when Deny rules with a lower priority number block
+    all of the internet traffic it would let through on that port: protocol
+    (SSH is TCP; RDP is TCP and UDP), source, destination and source port.
+    A partial Deny does not hide the finding. `*` and Internet cover IPv4 and
+    IPv6, while 0.0.0.0/0 covers only IPv4 and ::/0 only IPv6. A Deny with a
+    missing protocol, destination or source port is not assumed to cover it.
   - Storage: anonymous blob access, shared-key access, TLS below 1.2,
     public network access. A field that is *unset* is not assumed safe: ARM
     documents a null allowBlobPublicAccess / allowSharedKeyAccess as enabled.
@@ -26,6 +30,10 @@ Checks (lab baseline, not a compliance verdict):
 Not covered (so "no findings" is not "secure"): default NSG rules, application
 security groups and service tags other than Internet, subnet-level NSG vs
 NIC-level NSG interplay, Azure Policy, PIM eligible vs active assignments.
+
+Deny rules that split protocol or IP version between them are added up. Denies
+that only together cover the destinations, source ports or source CIDRs are not
+combined, and service tags are not expanded, so those Allows are still reported.
 
 Exit code: 0 = no findings, 1 = findings, 2 = input error. Input that contains
 nothing the script recognizes is an error, never "no findings".
@@ -41,6 +49,7 @@ from pathlib import Path
 BROAD_ROLES = {"owner", "contributor", "user access administrator"}
 OPEN_SOURCES = {"*", "internet", "0.0.0.0/0", "::/0", "any"}
 ADMIN_PORTS = (22, 3389)
+ADMIN_PROTOCOLS = {22: {"tcp"}, 3389: {"tcp", "udp"}}
 STORAGE_KEYS = {
     "allowBlobPublicAccess",
     "minimumTlsVersion",
@@ -104,14 +113,17 @@ def audit_role_assignments(items: list[dict]) -> list[dict]:
 
 # ---------------------------------------------------------------- NSG
 
-def _port_spans(rule: dict) -> list[tuple[int, int]]:
-    """Every (low, high) port span a rule's destination covers."""
-    tokens = []
-    if rule.get("destinationPortRange"):
-        tokens.append(str(rule["destinationPortRange"]))
-    tokens += [str(p) for p in rule.get("destinationPortRanges") or []]
+def _values(rule: dict, single: str, plural: str) -> list[str]:
+    """A rule field that Azure exports as a single value, a list, or both."""
+    values = [rule[single]] if rule.get(single) else []
+    values += rule.get(plural) or []
+    return [str(v).strip().lower() for v in values]
+
+
+def _port_spans(rule: dict, side: str = "destination") -> list[tuple[int, int]]:
+    """Every (low, high) port span on one side of a rule."""
     spans = []
-    for token in tokens:
+    for token in _values(rule, f"{side}PortRange", f"{side}PortRanges"):
         for part in token.split(","):
             part = part.strip()
             if part == "*":
@@ -131,14 +143,6 @@ def _admin_ports_covered(rule: dict) -> set[int]:
     }
 
 
-def _sources(rule: dict) -> list[str]:
-    values = []
-    if rule.get("sourceAddressPrefix"):
-        values.append(str(rule["sourceAddressPrefix"]))
-    values += [str(p) for p in rule.get("sourceAddressPrefixes") or []]
-    return [v.strip().lower() for v in values]
-
-
 def _is_open_source(source: str) -> bool:
     if source in OPEN_SOURCES:
         return True
@@ -149,7 +153,53 @@ def _is_open_source(source: str) -> bool:
 
 
 def _open_sources(rule: dict) -> list[str]:
-    return [s for s in _sources(rule) if _is_open_source(s)]
+    sources = _values(rule, "sourceAddressPrefix", "sourceAddressPrefixes")
+    return [s for s in sources if _is_open_source(s)]
+
+
+def _families(rule: dict) -> set[int]:
+    """IP versions of the internet that a rule's sources cover."""
+    families = set()
+    for source in _open_sources(rule):
+        if source in ("*", "any", "internet"):
+            families |= {4, 6}
+        else:
+            families.add(ipaddress.ip_network(source, strict=False).version)
+    return families
+
+
+def _destinations(rule: dict) -> list[str]:
+    groups = rule.get("destinationApplicationSecurityGroups") or []
+    return _values(rule, "destinationAddressPrefix", "destinationAddressPrefixes") + [
+        f"asg:{str(g.get('id') or '').lower()}" for g in groups
+    ]
+
+
+def _within(inner: str, outer: str) -> bool:
+    if inner == outer:
+        return True
+    try:
+        return ipaddress.ip_network(inner, strict=False).subnet_of(
+            ipaddress.ip_network(outer, strict=False)
+        )
+    except (TypeError, ValueError):  # a tag, a group, or mixed IP versions
+        return False
+
+
+def _covers_destination(deny: dict, allow: dict) -> bool:
+    denied = [d for d in _destinations(deny) if d != "asg:"]  # a group with no id
+    if "*" in denied or "any" in denied:
+        return True
+    # An Allow with no destination in the export is taken as the widest one.
+    return all(any(_within(a, d) for d in denied) for a in _destinations(allow) or ["*"])
+
+
+def _covers_source_ports(deny: dict, allow: dict) -> bool:
+    denied = _port_spans(deny, "source")
+    return all(
+        any(low <= first and last <= high for low, high in denied)
+        for first, last in _port_spans(allow, "source") or [(0, 65535)]
+    )
 
 
 def _priority(rule: dict):
@@ -157,6 +207,27 @@ def _priority(rule: dict):
         return int(rule.get("priority"))
     except (TypeError, ValueError):
         return None
+
+
+def _is_blocked(allow: dict, port: int, denies: list[dict]) -> bool:
+    """True if these earlier Denies stop all internet traffic the Allow admits."""
+    protocol = str(allow.get("protocol") or "*").lower()
+    protocols = ADMIN_PROTOCOLS[port] if protocol == "*" else {protocol}
+    remaining = {(p, family) for p in protocols for family in _families(allow)}
+    for deny in denies:
+        if (
+            port in _admin_ports_covered(deny)
+            and _covers_destination(deny, allow)
+            and _covers_source_ports(deny, allow)
+        ):
+            denied = str(deny.get("protocol") or "").lower()
+            families = _families(deny)
+            remaining = {
+                (p, family)
+                for p, family in remaining
+                if denied not in ("*", p) or family not in families
+            }
+    return not remaining
 
 
 def audit_nsgs(items: list[dict]) -> list[dict]:
@@ -175,14 +246,15 @@ def audit_nsgs(items: list[dict]) -> list[dict]:
             exposed = _admin_ports_covered(rule)
             if not open_sources or not exposed:
                 continue
-            # A Deny evaluated first (lower priority number) for the same port
-            # and an open source makes this Allow ineffective for that port.
+            # Only Denies evaluated first (lower priority number) can make this
+            # Allow ineffective, and only if together they cover all of it.
             priority = _priority(rule)
             if priority is not None:
-                for deny in denies:
-                    deny_priority = _priority(deny)
-                    if deny_priority is not None and deny_priority < priority and _open_sources(deny):
-                        exposed -= _admin_ports_covered(deny)
+                earlier = [
+                    d for d in denies
+                    if _priority(d) is not None and _priority(d) < priority
+                ]
+                exposed = {p for p in exposed if not _is_blocked(rule, p, earlier)}
             if not exposed:
                 continue
             ports = ",".join(str(p) for p in sorted(exposed))

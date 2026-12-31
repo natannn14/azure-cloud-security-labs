@@ -64,7 +64,7 @@ Template and audit tooling ready and tested in CI. Live Azure execution is the n
 | VNet / NSG perimeter defense | `03-networking-nsg-bastion/`, NSG audit checks |
 | Storage & Key Vault hardening | `04-storage-keyvault/`, storage audit checks |
 | Defender / Log Analytics / KQL | `05-monitoring-defender/`, `queries/kql/` |
-| Python automation & testing | `scripts/audit_azure.py`, `tests/` (39 unit tests) |
+| Python automation & testing | `scripts/audit_azure.py`, `tests/` (61 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
 | Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (not yet deployed) |
 
@@ -97,8 +97,13 @@ It does not assume a missing setting is safe: a null `allowSharedKeyAccess` or
 network setting is reported as *unverified*, and an export with nothing it recognizes
 exits `2` instead of printing "no findings". The unit tests include the cases that
 used to slip through: port ranges such as `20-30`, the internet as a later entry in a
-source list, an earlier Deny rule cancelling an Allow, `User Access Administrator`, and
-Owner at management-group scope.
+source list, an earlier partial Deny that must not hide an Allow, `User Access
+Administrator`, and Owner at management-group scope.
+
+An earlier Deny cancels an internet Allow on SSH or RDP only when it blocks all of it:
+protocol (SSH is TCP; RDP is TCP and UDP), source, destination and source port. A Deny
+from `0.0.0.0/0` does not cancel an Allow from `*` or `Internet`, because IPv6 is left
+open; this is reported even if the network has no IPv6 today.
 
 ## Lab Roadmap
 
@@ -154,3 +159,8 @@ The audit is a lab baseline, not a compliance verdict. It does not evaluate defa
 rules, application security groups, service tags other than `Internet`, subnet-level vs
 NIC-level NSG interplay, Azure Policy, or PIM eligible vs active assignments, so "no findings"
 means "none of these checks fired", not "secure". It has only been run against sample exports.
+
+Deny rules that split protocol or IP version between them are added up. Denies that only
+together cover the destinations, source ports or source CIDRs are not combined, and
+service tags such as `VirtualNetwork` are not expanded, so those Allows are still
+reported even if Azure would block them.
