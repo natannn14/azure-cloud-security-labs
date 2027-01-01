@@ -17,8 +17,8 @@ evidence.
 > **In 30 seconds:** I built a read-only Azure posture audit in Python
 > that flags broad RBAC at subscription scope, SSH/RDP open to the
 > internet in NSGs, and public/weak-TLS storage, tested against
-> sample exports. The Bicep baseline is validated with
-> ARM preflight, not deployed; modules are marked honestly as tooling-ready
+> sample exports. The Bicep baseline was deployed
+> once, audited and deleted ([evidence](evidence/deployment-2026-12-31.json)); modules are marked honestly as tooling-ready
 > or planned until sanitized evidence exists.
 
 **Author:** [Natã Borges](https://github.com/natannn14) · Goiânia, Brazil ·
@@ -54,7 +54,7 @@ Small Azure environments break in predictable places: an Owner role at subscript
 
 ## Current state
 
-Audit tooling ready and tested in CI. The Bicep baseline is validated with ARM preflight, not deployed ([evidence](evidence/preflight-2026-12-31.json): `validate` succeeded and `what-if` planned only new resources). The owner-gated [deploy, audit, and teardown runbook](docs/deploy-audit-teardown-runbook.md) documents a future same-day lab run; no deployment has been performed.
+Audit tooling ready and tested in CI. The Bicep baseline passed ARM preflight ([evidence](evidence/preflight-2026-12-31.json)), then was deployed once to an empty lab group on 2026-12-31, audited, and deleted about 4.5 hours later ([evidence](evidence/deployment-2026-12-31.json)). Nothing from it is running now. The audit returned one finding, an `Owner` role at subscription scope (my own account), and none for the NSG or storage. The steps are in the [deploy, audit, and teardown runbook](docs/deploy-audit-teardown-runbook.md).
 
 ## Skills Demonstrated
 
@@ -67,7 +67,7 @@ Audit tooling ready and tested in CI. The Bicep baseline is validated with ARM p
 | Defender / Log Analytics / KQL | `05-monitoring-defender/`, `queries/kql/` |
 | Python automation & testing | `scripts/audit_azure.py`, `tests/` (90 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
-| Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (validated with ARM preflight, not deployed) |
+| Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (deployed once, audited, deleted) |
 
 ## The Audit Tool
 
@@ -158,12 +158,12 @@ resource data are committed; evidence is sanitized before it lands here.
 
 ## Limitations
 
-The Bicep template is validated with ARM preflight, not deployed. Preflight does not prove a deployment would succeed.
+The Bicep template was deployed once, for about 4.5 hours, and deleted. That checked configuration, not behavior: there was no VM, so no allow or deny rule was tested with real traffic, and the admin address was a documentation example. The audit script does not cover Key Vault; its settings were checked by hand.
 
 The audit is a lab baseline, not a compliance verdict. It does not evaluate default NSG
 rules, application security groups, service tags other than `Internet`, subnet-level vs
 NIC-level NSG interplay, Azure Policy, or PIM eligible vs active assignments, so "no findings"
-means "none of these checks fired", not "secure". It has only been run against sample exports.
+means "none of these checks fired", not "secure". It has been run against sample exports and once against a real export of this small lab.
 
 Deny rules that split protocol or IP version between them are added up. Denies that only
 together cover the destinations, source ports or source CIDRs are not combined, and

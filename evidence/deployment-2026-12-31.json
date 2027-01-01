@@ -1,0 +1,53 @@
+{
+  "deployedAt": "2027-01-01T00:18:31.217999+00:00",
+  "deletedAt": "2027-01-01T04:54:59+00:00",
+  "azureCli": "2.94.0",
+  "bicep": "0.49.2",
+  "adminSourcePrefix": "203.0.113.10/32",
+  "deployment": {
+    "provisioningState": "Succeeded",
+    "mode": "Incremental",
+    "durationSeconds": 28,
+    "templateHash": "11475583372671594346",
+    "resourceTypes": [
+      "Microsoft.KeyVault/vaults",
+      "Microsoft.Network/networkSecurityGroups",
+      "Microsoft.Network/virtualNetworks",
+      "Microsoft.Storage/storageAccounts"
+    ]
+  },
+  "audit": {
+    "exitCode": 1,
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "broad_rbac_subscription_scope",
+        "count": 1
+      }
+    ],
+    "networkFindings": 0,
+    "storageFindings": 0
+  },
+  "storage": {
+    "publicNetworkAccess": "Disabled",
+    "allowBlobPublicAccess": false,
+    "allowSharedKeyAccess": false,
+    "minimumTlsVersion": "TLS1_2",
+    "enableHttpsTrafficOnly": true
+  },
+  "keyVaultManualCheck": {
+    "publicNetworkAccess": "Disabled",
+    "defaultAction": "Deny",
+    "bypass": "AzureServices",
+    "enableRbacAuthorization": true,
+    "enableSoftDelete": true,
+    "softDeleteRetentionInDays": 7,
+    "enablePurgeProtection": null
+  },
+  "teardown": {
+    "labGroupExists": false,
+    "otherGroupResourceListUnchanged": true,
+    "networkWatcherGroupExistedBefore": false,
+    "networkWatcherGroupExistsAfter": true
+  }
+}

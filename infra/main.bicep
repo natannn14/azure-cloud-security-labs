@@ -1,5 +1,5 @@
 // Secure baseline for the Azure lab: NSG, Storage, Key Vault.
-// Status: template ready, not yet deployed. Always run what-if first:
+// Status: deployed once, audited and deleted. Always run what-if first:
 //   az deployment group what-if -g rg-lab-security -f infra/main.bicep
 // Cost note: NSG and Key Vault are low cost; storage is pay-per-use.
 // Tear down the lab resource group the same day. See docs/cost-and-safety.md.
