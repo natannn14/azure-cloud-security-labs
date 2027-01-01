@@ -48,9 +48,10 @@ def _items(resources):
 
 
 class Resolver:
-    def __init__(self, template):
+    def __init__(self, template, allow_guarded_admin=False):
         self.parameters = _get(template, "parameters", {})
         self.variables = _get(template, "variables", {})
+        self.allow_guarded_admin = allow_guarded_admin
 
     def resolve(self, value, stack=(), allow_guarded=False):
         if isinstance(value, list):
@@ -242,7 +243,10 @@ def _inspect_rule(rule, resolver, nsg_name, rule_name, condition, findings):
                 if _has(properties, name):
                     value = resolver.resolve(
                         _get(properties, name),
-                        allow_guarded=_get(properties, name) == GUARDED_ADMIN_PARAMETER,
+                        allow_guarded=(
+                            resolver.allow_guarded_admin
+                            and _get(properties, name) == GUARDED_ADMIN_PARAMETER
+                        ),
                     )
                     source_fields.extend(value if isinstance(value, list) else [value])
         source_fields = [value for value in source_fields if value not in (None, "")]
@@ -277,8 +281,8 @@ def check(template):
         return 0, [], ["template root must be an object"]
     findings, input_errors, candidates = [], [], {}
 
-    def inspect(template_obj, inherited=True):
-        resolver = Resolver(template_obj)
+    def inspect(template_obj, inherited=True, allow_guarded_admin=False):
+        resolver = Resolver(template_obj, allow_guarded_admin)
         try:
             resources = _items(_get(template_obj, "resources", []))
         except ValueError as exc:
@@ -347,7 +351,7 @@ def check(template):
             visit(resource, inherited)
         return count
 
-    nsg_count = inspect(template)
+    nsg_count = inspect(template, allow_guarded_admin=True)
     for nsg_name, rules in candidates.items():
         all_networks = [network for rule in rules for network in rule["networks"]]
         covered = [

@@ -198,6 +198,20 @@ class TestCheckSshTemplate(unittest.TestCase):
             variables={"source": "[parameters('adminSourcePrefix')]"},
         )
         self.assertIn("has no default", findings[0])
+        nested = {
+            "type": "Microsoft.Resources/deployments",
+            "name": "nested",
+            "properties": {
+                "template": template(
+                    nsg(rule(sourceAddressPrefix="[parameters('adminSourcePrefix')]")),
+                    parameters={"adminSourcePrefix": {"type": "string"}},
+                )
+            },
+        }
+        count, findings, errors = check(template(nested))
+        self.assertEqual(count, 1)
+        self.assertEqual(errors, [])
+        self.assertIn("has no default", findings[0])
 
     def test_parameter_and_variable_defaults_are_resolved(self):
         parameter_rule = rule(sourceAddressPrefix="[parameters('source')]")
