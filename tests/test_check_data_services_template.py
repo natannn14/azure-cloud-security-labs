@@ -162,9 +162,10 @@ class TestCheck(unittest.TestCase):
                 self.assertTrue(self.findings(vault({}, existing=flag)))
 
     def test_resources_that_hide_their_effect_are_rejected(self):
-        for kind in ("deploymentScripts", "deploymentStacks", "templateSpecs/versions"):
+        for kind in ("Resources/deploymentScripts", "Resources/deploymentStacks",
+                     "Resources/templateSpecs/versions", "Solutions/applicationDefinitions"):
             with self.subTest(kind=kind):
-                hidden = {"type": f"Microsoft.Resources/{kind}", "name": "x", "properties": {}}
+                hidden = {"type": f"Microsoft.{kind}", "name": "x", "properties": {}}
                 self.assertEqual(len(self.findings(storage(), vault(), hidden)), 1)
 
     def test_vault_create_mode(self):

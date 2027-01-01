@@ -1,6 +1,6 @@
 # Budget & Preflight Validate Runbook
 
-**Status:** `infra/main.bicep` was **deployed once on 2026-12-31, audited, and deleted** ([evidence](../evidence/deployment-2026-12-31.json)). This runbook covers **(A)** configuring a cost budget/alert (or verifying Free Trial credit safeguards) and **(B)** running `az deployment group validate` and `what-if` against `infra/main.bicep` without deploying any resources.
+**Status:** `infra/main.bicep` was **deployed on 2026-12-31, audited, and deleted** ([evidence](../evidence/deployment-2026-12-31.json)). A second run on 2027-01-01 used separate commands and added `infra/monitoring.bicep` ([evidence](../evidence/monitoring-2027-01-01.json)). This runbook covers **(A)** configuring a cost budget/alert (or verifying Free Trial credit safeguards) and **(B)** running `az deployment group validate` and `what-if` against `infra/main.bicep` without deploying any resources.
 
 For the separately owner-gated deployment, read-only audit, and same-day teardown procedure, see [docs/deploy-audit-teardown-runbook.md](deploy-audit-teardown-runbook.md). This guide remains a preflight guide; nothing in it deploys resources.
 

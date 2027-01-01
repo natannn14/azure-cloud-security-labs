@@ -1,0 +1,134 @@
+{
+  "azureCli": "2.94.0",
+  "bicep": "0.49.2",
+  "region": "brazilsouth",
+  "adminSourcePrefix": "203.0.113.10/32",
+  "whatIf": {
+    "status": "Succeeded",
+    "changes": {
+      "Create": 6
+    }
+  },
+  "deployments": [
+    {
+      "template": "infra/main.bicep",
+      "provisioningState": "Succeeded",
+      "mode": "Incremental",
+      "finishedAt": "2027-01-01T18:45:07.182064+00:00",
+      "durationSeconds": 28,
+      "templateHash": "9642932808426859542"
+    },
+    {
+      "template": "infra/monitoring.bicep",
+      "provisioningState": "Succeeded",
+      "mode": "Incremental",
+      "finishedAt": "2027-01-01T18:45:47.906779+00:00",
+      "durationSeconds": 30,
+      "templateHash": "2011553445022802156"
+    }
+  ],
+  "liveConfiguration": {
+    "passed": 20,
+    "failed": 0,
+    "checks": {
+      "types": [
+        "microsoft.keyvault/vaults",
+        "microsoft.network/networksecuritygroups",
+        "microsoft.network/virtualnetworks",
+        "microsoft.operationalinsights/workspaces",
+        "microsoft.storage/storageaccounts"
+      ],
+      "tags+region": true,
+      "public IPs": 0,
+      "st.public": "Disabled",
+      "st.blobPublic": false,
+      "st.sharedKey": false,
+      "st.tls": "TLS1_2",
+      "st.https": true,
+      "kv.public": "Disabled",
+      "kv.acl": "Deny",
+      "kv.rbac": true,
+      "kv.softDelete": true,
+      "kv.retention": 7,
+      "kv.purgeProtection": null,
+      "ws.ingestion": "Disabled",
+      "ws.query (accepted exception)": "Enabled",
+      "ws.disableLocalAuth": true,
+      "ws.cap": 0.1,
+      "diag": [
+        [
+          "AuditEvent",
+          true
+        ]
+      ],
+      "diag.dest": "Dedicated"
+    }
+  },
+  "audit": {
+    "exitCode": 1,
+    "itemsAudited": 4,
+    "findings": [
+      {
+        "severity": "HIGH",
+        "category": "broad_rbac_subscription_scope",
+        "role": "Owner",
+        "count": 1
+      }
+    ],
+    "networkFindings": 0,
+    "storageFindings": 0
+  },
+  "halfInternetLimit": {
+    "source": "evidence/sample-nsg-half-internet.json",
+    "deployed": false,
+    "auditFindings": 0,
+    "parameterGuardExitCode": 1
+  },
+  "keyVaultRequest": {
+    "operation": "list secrets",
+    "attemptedAt": [
+      "2027-01-01T18:45:59Z",
+      "2027-01-01T18:56:57Z",
+      "2027-01-01T19:07:13Z",
+      "2027-01-01T19:17:39Z"
+    ],
+    "result": "the first was refused with Forbidden; the other three also failed, but their error text was not kept",
+    "firstError": "Forbidden: caller is not authorized to perform action on resource; no role assignment found",
+    "shows": "refusal by RBAC",
+    "doesNotShow": "refusal by the network setting"
+  },
+  "kql": {
+    "lastRunAt": "2027-01-01T19:22:48Z",
+    "queries": {
+      "queries/kql/keyvault-denied-requests.kql": {
+        "error": null,
+        "rows": 0
+      },
+      "queries/kql/keyvault-operations-summary.kql": {
+        "error": null,
+        "rows": 0
+      }
+    },
+    "conclusion": "the queries ran, but no Key Vault event had arrived; log delivery is not proven"
+  },
+  "cost": {
+    "budgetCurrentSpendUsd": 0.0,
+    "readAt": "2027-01-01T19:22:48Z",
+    "note": "cost data is delayed; this is not the final cost"
+  },
+  "teardown": {
+    "startedAt": "2027-01-01T19:27:10Z",
+    "verifiedAt": "2027-01-01T19:30:09Z",
+    "inventoryCheckedFirst": true,
+    "diagnosticSettingDeleted": true,
+    "workspacePermanentlyDeleted": true,
+    "labGroupExists": false,
+    "otherGroupResourceListUnchanged": true,
+    "groupListSameAsBefore": true,
+    "keyVault": {
+      "state": "soft-deleted, not purged",
+      "scheduledPurgeDate": "2027-01-08T19:27:55+00:00",
+      "purgeProtection": null
+    }
+  }
+}

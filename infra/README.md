@@ -28,7 +28,8 @@ The NSG and storage controls match the findings in
 prevents it, audit verifies it. The audit does not check Key Vault.
 
 ## Audit logging (`infra/monitoring.bicep`)
-Compiled only, never deployed. It is deployed after `infra/main.bicep`,
+Deployed once, on 2027-01-01 ([evidence](../evidence/monitoring-2027-01-01.json)).
+No log had arrived when the run stopped. It goes after `infra/main.bicep`,
 into the same resource group, and creates a Log Analytics workspace
 (30-day retention, approximate 0.1 GB daily cap, local authentication off, public
 ingestion disabled) plus a diagnostic setting that sends the Key

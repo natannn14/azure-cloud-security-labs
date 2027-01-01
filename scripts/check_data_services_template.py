@@ -20,6 +20,8 @@ WORKSPACE_TYPE = "microsoft.operationalinsights/workspaces"
 KINDS = {"storage": STORAGE_TYPE, "vault": VAULT_TYPE, "workspace": WORKSPACE_TYPE}
 # These carry a template or a script whose effect this check cannot see.
 OPAQUE_TYPES = {
+    "microsoft.solutions/applicationdefinitions",
+    "microsoft.solutions/applications",
     "microsoft.resources/deploymentscripts",
     "microsoft.resources/deploymentstacks",
     "microsoft.resources/templatespecs",

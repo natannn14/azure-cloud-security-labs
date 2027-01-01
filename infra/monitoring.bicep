@@ -1,6 +1,6 @@
 // Key Vault audit logging into Log Analytics.
 // Resource-group scope: deploy after main.bicep, into the same resource group.
-// Status: compiled only, never deployed.
+// Status: deployed once, settings read back; no log arrived before it was deleted.
 
 @description('Azure region for the workspace')
 param location string = resourceGroup().location
