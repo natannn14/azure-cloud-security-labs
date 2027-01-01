@@ -9,20 +9,27 @@ import ipaddress
 import re
 import sys
 
-INTERNET = {"0.0.0.0/0", "*", "Internet", "::/0", "0.0.0.0/1", "128.0.0.0/1"}
+INTERNET = {"0.0.0.0/0", "*", "internet", "any", "::/0"}
 
 
-def validate(admin_prefix: str, storage_name: str) -> list[str]:
+def validate_admin_source_prefix(admin_prefix: str) -> list[str]:
+    """Reject internet-wide sources and CIDRs broader than /24 (IPv4) or /48 (IPv6)."""
     errors = []
-    if admin_prefix in INTERNET:
+    if admin_prefix.strip().lower() in INTERNET:
         errors.append(f"adminSourcePrefix {admin_prefix!r} is internet-wide; use your IP /32")
     else:
         try:
             net = ipaddress.ip_network(admin_prefix, strict=False)
-            if net.prefixlen < 24:
-                errors.append(f"adminSourcePrefix {admin_prefix!r} broader than /24")
+            limit = 24 if net.version == 4 else 48
+            if net.prefixlen < limit:
+                errors.append(f"adminSourcePrefix {admin_prefix!r} broader than /{limit}")
         except ValueError:
             errors.append(f"adminSourcePrefix {admin_prefix!r} is not a valid CIDR")
+    return errors
+
+
+def validate(admin_prefix: str, storage_name: str) -> list[str]:
+    errors = validate_admin_source_prefix(admin_prefix)
     if not re.fullmatch(r"[a-z0-9]{3,24}", storage_name):
         errors.append("storageAccountName must be 3-24 lowercase letters/numbers")
     return errors

@@ -11,9 +11,10 @@ class TestValidateParams(unittest.TestCase):
         self.assertEqual(validate("203.0.113.10/32", "labstorage123"), [])
 
     def test_internet_prefix_rejected(self):
-        self.assertTrue(validate("0.0.0.0/0", "labstorage123"))
-        self.assertTrue(validate("*", "labstorage123"))
-        self.assertTrue(validate("Internet", "labstorage123"))
+        for prefix in ("0.0.0.0/0", "*", "Internet", "INTERNET", "Any", "::/0", "10.0.0.0/23",
+                       "2000::/24"):
+            with self.subTest(prefix=prefix):
+                self.assertTrue(validate(prefix, "labstorage123"))
 
     def test_storage_name_lowercase_only(self):
         self.assertTrue(validate("203.0.113.10/32", "LabStorage"))
