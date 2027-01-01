@@ -1,8 +1,8 @@
 # Deploy, Audit, and Teardown Runbook
 
-**Status:** `infra/main.bicep` is **validated with ARM preflight, not deployed**. This document is a future, owner-operated procedure for **2027-01-01**; no command below is evidence that it has been run. Do not begin unless the owner explicitly approves each gate. Plan all three gates for the same day. The date check applies to creation only: teardown must never be blocked by the calendar.
+**Status:** `infra/main.bicep` was **deployed once on 2026-12-31, audited, and deleted** ([evidence](../evidence/deployment-2026-12-31.json)). The run followed this procedure with the owner's approval at each gate. It started a day earlier than the date written below, so only the date check and the deployment name were changed; the deletion finished after midnight local time. `rg-lab-security` no longer exists, so a new run needs a new empty group and new dates. Do not begin unless the owner explicitly approves each gate. Plan all three gates for the same day. The date check applies to creation only: teardown must never be blocked by the calendar.
 
-This runbook uses the already-created, dedicated `rg-lab-security` group in `brazilsouth`. It does not create a resource group. Keep Azure output, names, IDs, errors, and exports in a private local directory outside the repository. Never commit subscription/tenant IDs, emails, resource-instance names, or another group's name.
+This runbook expects an existing, empty, dedicated `rg-lab-security` group in `brazilsouth`. It does not create a resource group. Keep Azure output, names, IDs, errors, and exports in a private local directory outside the repository. Never commit subscription/tenant IDs, emails, resource-instance names, or another group's name.
 
 ## Preparation — private working directory and consistent names
 

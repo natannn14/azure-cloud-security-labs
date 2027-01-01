@@ -1,17 +1,17 @@
 # Budget & Preflight Validate Runbook
 
-**Status:** `infra/main.bicep` is **validated with ARM preflight, not deployed**. This runbook covers **(A)** configuring a cost budget/alert (or verifying Free Trial credit safeguards) and **(B)** running `az deployment group validate` and `what-if` against `infra/main.bicep` without deploying any resources.
+**Status:** `infra/main.bicep` was **deployed once on 2026-12-31, audited, and deleted** ([evidence](../evidence/deployment-2026-12-31.json)). This runbook covers **(A)** configuring a cost budget/alert (or verifying Free Trial credit safeguards) and **(B)** running `az deployment group validate` and `what-if` against `infra/main.bicep` without deploying any resources.
 
-For the separately owner-gated deployment, read-only audit, and same-day teardown procedure, see [docs/deploy-audit-teardown-runbook.md](deploy-audit-teardown-runbook.md). This guide remains a preflight guide; it is not evidence that deployment has occurred.
+For the separately owner-gated deployment, read-only audit, and same-day teardown procedure, see [docs/deploy-audit-teardown-runbook.md](deploy-audit-teardown-runbook.md). This guide remains a preflight guide; nothing in it deploys resources.
 
-> **What has been run:** on 2026-12-31 (`azure-cli 2.94.0`) the read-only checks, `validate` and `what-if` were run against a Free Trial subscription, using an existing resource group. Results: [`evidence/preflight-2026-12-31.json`](../evidence/preflight-2026-12-31.json). `az group create`, `az deployment group create` and the deletion step were **not** run. Never commit real subscription IDs, tenant IDs, billing account IDs, emails, public IPs, or real resource names to this repository.
+> **What has been run:** on 2026-12-31 (`azure-cli 2.94.0`) the read-only checks, `validate` and `what-if` were run against a Free Trial subscription, using an existing resource group. Results: [`evidence/preflight-2026-12-31.json`](../evidence/preflight-2026-12-31.json). `az group create`, `az deployment group create` and the deletion step were **not** run as part of this preflight. Never commit real subscription IDs, tenant IDs, billing account IDs, emails, public IPs, or real resource names to this repository.
 
 ---
 
 ## Context & Guardrails
 
 - **Target subscription:** Personal Azure **Free Trial** with **Spending Limit ON**. A budget exists at the billing account scope (see below).
-- **Template:** [`infra/main.bicep`](../infra/main.bicep) — **not deployed**. Defines `Microsoft.Network/networkSecurityGroups`, `Microsoft.Network/virtualNetworks`, `Microsoft.Storage/storageAccounts`, and `Microsoft.KeyVault/vaults`.
+- **Template:** [`infra/main.bicep`](../infra/main.bicep) — not running now. Defines `Microsoft.Network/networkSecurityGroups`, `Microsoft.Network/virtualNetworks`, `Microsoft.Storage/storageAccounts`, and `Microsoft.KeyVault/vaults`.
 - **Roles in this runbook:**
   - **You (portal):** Actions you click directly in the Azure portal.
   - **Assistant, after your confirmation:** Commands the assistant runs only after your explicit "OK" for each step.
@@ -407,7 +407,7 @@ az group delete --name rg-lab-security --yes
 
 **STOP HERE.** Do **not** run `az deployment group create` as part of this runbook.
 
-[`infra/main.bicep`](../infra/main.bicep) remains **not deployed**. A future deploy runbook/session must separately review a fresh `az deployment group what-if`, confirm cost and budget/spending-limit status again, deploy with `az deployment group create`, audit exported JSON offline with `scripts/audit_azure.py`, and delete `rg-lab-security` the same day.
+[`infra/main.bicep`](../infra/main.bicep) is not running now. Any new deployment must follow the separate [deploy, audit, and teardown runbook](deploy-audit-teardown-runbook.md), with a fresh `what-if` and the cost and spending-limit checks repeated.
 
 ---
 

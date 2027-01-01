@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import sanitize_preflight  # noqa: E402
 
 EVIDENCE = sorted((ROOT / "evidence").glob("preflight-*.json"))
+DEPLOYMENTS = sorted((ROOT / "evidence").glob("deployment-*.json"))
 GUID = re.compile(r"[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}", re.I)
 
 
@@ -39,7 +40,8 @@ def template_types() -> list[str]:
 class CommittedEvidenceTest(unittest.TestCase):
     def test_no_identifiers_or_real_addresses(self):
         self.assertTrue(EVIDENCE, "no preflight evidence found")
-        for path in EVIDENCE:
+        self.assertTrue(DEPLOYMENTS, "no deployment evidence found")
+        for path in EVIDENCE + DEPLOYMENTS:
             self.assertEqual(leaks(path.read_text(encoding="utf-8")), [], path.name)
 
     def test_resource_types_match_the_template(self):
@@ -48,6 +50,9 @@ class CommittedEvidenceTest(unittest.TestCase):
             self.assertEqual(data["validate"]["resourceTypes"], template_types())
             self.assertEqual(
                 [c["type"] for c in data["whatIf"]["templateResources"]], template_types())
+        for path in DEPLOYMENTS:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["deployment"]["resourceTypes"], template_types())
 
     def test_preflight_succeeded_and_planned_only_creates(self):
         for path in EVIDENCE:
