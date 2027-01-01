@@ -13,3 +13,4 @@ evidence/*.json
 !evidence/preflight-*.json
 # Written from an allowlist of fields; same checks in the tests.
 !evidence/deployment-*.json
+!evidence/monitoring-*.json

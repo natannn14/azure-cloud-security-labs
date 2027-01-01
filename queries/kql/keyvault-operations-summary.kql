@@ -1,0 +1,5 @@
+// Key Vault operations by name and HTTP status, last 24h (Log Analytics).
+AZKVAuditLogs
+| where TimeGenerated > ago(24h)
+| summarize Requests = count() by OperationName, HttpStatusCode
+| order by Requests desc

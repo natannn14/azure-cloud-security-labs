@@ -14,8 +14,9 @@ the Azure Crew, C³ (Cloud Computing Club) at IF Goiano.
 > **In 30 seconds:** I built a read-only Azure posture audit in Python
 > that flags broad RBAC at subscription scope, SSH/RDP open to the
 > internet in NSGs, and public/weak-TLS storage, tested against
-> sample exports. The Bicep baseline was deployed once, audited and
-> deleted ([evidence](evidence/deployment-2026-12-31.json)); live scope
+> sample exports. The Bicep baseline was deployed twice, audited and
+> deleted ([first run](evidence/deployment-2026-12-31.json),
+> [second run](evidence/monitoring-2027-01-01.json)); live scope
 > and planned work are distinguished module by module below.
 
 **Author:** [Natã Borges](https://github.com/natannn14) · Goiânia, Brazil ·
@@ -27,11 +28,11 @@ Small Azure environments break in predictable places: an Owner role at subscript
 
 ## What I deliberately did NOT build
 
-- No VM, traffic test, captured logs, SAS test, Bastion, or VPN. The
-  deployment was one-time and deleted. The VNet, NSG, storage account,
+- No VM, traffic test, captured logs, SAS test, Bastion, or VPN. Two
+  short deployments were made. In both, the VNet, NSG, storage account,
   and Key Vault were deployed and their settings read; role assignments
   were exported and audited.
-- No write-capable audit automation against a real subscription. The posture audit is read-only; the Bicep baseline was deployed through individually approved commands.
+- No write-capable audit automation against a real subscription. The posture audit is read-only; the Bicep templates were deployed in individually approved steps.
 - No paid resources left running. Cost and safety guardrails were used for the deployment and are required before any repeat.
 
 ## Decisions that matter
@@ -56,6 +57,24 @@ Small Azure environments break in predictable places: an Owner role at subscript
 
 Audit tooling ready and tested in CI. The Bicep baseline passed ARM preflight ([evidence](evidence/preflight-2026-12-31.json)), then was deployed once to an empty lab group on 2026-12-31, audited, and deleted about 4.5 hours later ([evidence](evidence/deployment-2026-12-31.json)). Nothing from it is running now. The audit returned one subscription-scope `Owner` finding and none for the NSG or storage. The steps are in the [deploy, audit, and teardown runbook](docs/deploy-audit-teardown-runbook.md).
 
+### Second run: audit logging, 2027-01-01
+
+A new group got the same baseline plus Log Analytics and a Key Vault diagnostic setting ([evidence](evidence/monitoring-2027-01-01.json)).
+
+| Step | Observed result |
+|---|---|
+| Deployment | `infra/main.bicep` and `infra/monitoring.bicep` both `Succeeded`, about 30 s each |
+| Live settings | 20 of 20 expected values read back from Azure; no public IP |
+| Live audit | 1 HIGH: my own `Owner` role at subscription scope. None for the NSG or storage |
+| `/1` limit | Shown with a local fictional file, never deployed: the audit reports nothing, the parameter guard rejects it |
+| Key Vault request | Listing secrets was refused with `Forbidden` because the caller had no Key Vault role. This does **not** prove the network block |
+| KQL | Both Key Vault queries ran without error and returned **0 rows** 36 minutes after the first request. I stopped waiting, so log delivery is **not proven** |
+| Negative test | An insecure copy of the template is compiled, never deployed, and CI requires the checker to reject it |
+| Teardown | Diagnostic setting, workspace, and the whole group deleted the same day, about 45 minutes after deployment; the group no longer exists. The empty Key Vault stays soft-deleted, not purged, until 2027-01-08 |
+| Cost | The budget showed US$0 during the run. Cost data is delayed, so this is not a final cost |
+
+**Accepted exception:** the workspace query endpoint allowed public network access, with Entra ID sign-in and RBAC required. Public ingestion was disabled.
+
 ## Skills Demonstrated
 
 | Area | Evidence in this repo |
@@ -63,9 +82,9 @@ Audit tooling ready and tested in CI. The Bicep baseline passed ARM preflight ([
 | RBAC posture auditing | `01-governance-rbac/`, `scripts/audit_azure.py` |
 | VNet / NSG configuration review | `03-networking-nsg-bastion/`, NSG audit checks |
 | Storage / Key Vault configuration review | `04-storage-keyvault/`, storage audit checks |
-| Python automation & testing | `scripts/audit_azure.py`, `scripts/check_ssh_template.py`, `tests/` (120 unit tests) |
+| Python automation & testing | `scripts/audit_azure.py`, `scripts/check_ssh_template.py`, `tests/` (142 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
-| Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (deployed once, audited, deleted) |
+| Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (deployed twice, audited, deleted); `infra/monitoring.bicep` audit logging (deployed once, deleted) |
 
 ## The Audit Tool
 
@@ -130,7 +149,7 @@ would be blocked by another rule may still be reported.
 | 02 | Identity as the perimeter | Entra ID, MFA, Conditional Access, managed identities | Planned; design notes only |
 | 03 | Virtual networking & perimeter | VNet, subnets, NSGs, Bastion, VPN | VNet and NSG deployed and settings read; no VM or traffic test; no Bastion/VPN |
 | 04 | Data protection & secrets | Storage, SAS, Key Vault | Storage and Key Vault deployed and settings read; no SAS test |
-| 05 | Posture & log telemetry | Defender for Cloud, Monitor, Log Analytics (KQL) | Planned; queries written, never run; no logs captured |
+| 05 | Posture & log telemetry | Defender for Cloud, Monitor, Log Analytics (KQL) | Key Vault diagnostic setting deployed; two queries ran with 0 rows; no logs captured; Defender not started |
 | 06 | Multicloud baseline | Azure vs AWS vs GCP identity/network | Planned |
 
 ## Methodology
@@ -152,10 +171,10 @@ azure-cloud-security-labs/
 ├── Makefile
 ├── scripts/            # audit, parameter guard, evidence sanitizer
 ├── tests/
-├── evidence/           # samples and sanitized preflight results
+├── evidence/           # samples and sanitized run results
 ├── queries/kql/
 ├── docs/cost-and-safety.md
-├── infra/main.bicep
+├── infra/              # main.bicep, monitoring.bicep
 ├── 01-governance-rbac/
 ├── 02-identity-entra-id/
 ├── 03-networking-nsg-bastion/
@@ -175,18 +194,19 @@ Since mid-December 2026, I have used AI assistants, including Claude Code,
 GitHub Copilot, and others, under my direction to write code, tests, and
 most documentation here. Some AI-assisted commits name an AI co-author
 in the commit trailer; not every AI-assisted commit has one. For the
-2026-12-31 deployment, an AI assistant ran the Azure commands, and I
-approved the resource-group creation, deployment, and deletion one by
-one. I merged every pull request.
+2026-12-31 and 2027-01-01 deployments, AI assistants ran the Azure
+commands, and I approved the resource-group creation, deployment, and
+deletion one by one. In the second run, one model wrote code and ran the
+deployment scripts, and another reviewed the work in a separate conversation. I merged every pull request.
 
 ## Limitations
 
-The Bicep template was deployed once, for about 4.5 hours, and deleted. That checked configuration, not behavior: there was no VM, so no allow or deny rule was tested with real traffic, and the admin address was a documentation example. The audit script does not cover Key Vault; its settings were checked by hand.
+The Bicep baseline was deployed twice, for a few hours at most. That checked configuration, not behavior: there was no VM, so no allow or deny rule was tested with real traffic, and the admin address was a documentation example. The audit script does not cover Key Vault or Log Analytics; their settings were compared with expected values outside the audit script. No log was captured, and the Key Vault network block was read as a setting, not tested.
 
 The audit is a lab baseline, not a compliance verdict. It does not evaluate default NSG
 rules, application security groups, service tags other than `Internet`, subnet-level vs
 NIC-level NSG interplay, Azure Policy, or PIM eligible vs active assignments, so "no findings"
-means "none of these checks fired", not "secure". It has been run against sample exports and once against a real export of this small lab.
+means "none of these checks fired", not "secure". It has been run against sample exports and twice against real exports of this small lab.
 
 Deny rules that split protocol or IP version between them are added up. Denies that only
 together cover the destinations, source ports or source CIDRs are not combined, and

@@ -1,5 +1,5 @@
 // Secure baseline for the Azure lab: NSG, Storage, Key Vault.
-// Status: deployed once, audited and deleted. Always run what-if first:
+// Status: deployed twice, audited and deleted. Always run what-if first:
 //   az deployment group what-if -g rg-lab-security -f infra/main.bicep
 // Cost note: NSG and Key Vault are low cost; storage is pay-per-use.
 // Tear down the lab resource group the same day. See docs/cost-and-safety.md.
@@ -23,6 +23,9 @@ param enablePurgeProtection bool = false
 @maxLength(24)
 param keyVaultName string
 
+@description('Tags applied to every resource')
+param tags object = {}
+
 // NOTE: Bicep `assert` is still experimental (BCP349 without the Assertions
 // feature flag), so this template does not use it. The guard against an
 // internet-wide admin prefix lives in the what-if review and in
@@ -32,6 +35,7 @@ param keyVaultName string
 resource nsg 'Microsoft.Network/networkSecurityGroups@2023-11-01' = {
   name: 'nsg-lab-vm'
   location: location
+  tags: tags
   properties: {
     securityRules: [
       {
@@ -67,6 +71,7 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2023-11-01' = {
 resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
   name: 'vnet-lab'
   location: location
+  tags: tags
   properties: {
     addressSpace: {
       addressPrefixes: ['10.10.0.0/16']
@@ -88,6 +93,7 @@ resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: storageAccountName
   location: location
+  tags: tags
   sku: {
     name: 'Standard_LRS'
   }
@@ -108,6 +114,7 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: keyVaultName
   location: location
+  tags: tags
   properties: {
     tenantId: subscription().tenantId
     sku: {

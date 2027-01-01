@@ -12,6 +12,7 @@ import sanitize_preflight  # noqa: E402
 
 EVIDENCE = sorted((ROOT / "evidence").glob("preflight-*.json"))
 DEPLOYMENTS = sorted((ROOT / "evidence").glob("deployment-*.json"))
+MONITORING = sorted((ROOT / "evidence").glob("monitoring-*.json"))
 GUID = re.compile(r"[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}", re.I)
 
 
@@ -41,7 +42,8 @@ class CommittedEvidenceTest(unittest.TestCase):
     def test_no_identifiers_or_real_addresses(self):
         self.assertTrue(EVIDENCE, "no preflight evidence found")
         self.assertTrue(DEPLOYMENTS, "no deployment evidence found")
-        for path in EVIDENCE + DEPLOYMENTS:
+        self.assertTrue(MONITORING, "no monitoring evidence found")
+        for path in EVIDENCE + DEPLOYMENTS + MONITORING:
             self.assertEqual(leaks(path.read_text(encoding="utf-8")), [], path.name)
 
     def test_resource_types_match_the_template(self):
