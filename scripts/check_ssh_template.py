@@ -12,7 +12,7 @@ import json
 import re
 import sys
 
-from audit_azure import _port_spans
+from audit_azure import _covers_family, _port_spans
 from validate_params import validate_admin_source_prefix
 
 NSG_TYPE = "microsoft.network/networksecuritygroups"
@@ -150,25 +150,6 @@ def _networks(sources):
         if validate_admin_source_prefix(token):
             issues.append(f"source {token!r} is broader than /{24 if network.version == 4 else 48}")
     return networks, issues
-
-
-def _covers_family(networks, version):
-    candidates = sorted(
-        (int(net.network_address), int(net.broadcast_address))
-        for net in networks
-        if net.version == version
-    )
-    if not candidates:
-        return False
-    first, last = (0, (1 << 32) - 1) if version == 4 else (0, (1 << 128) - 1)
-    covered = first - 1
-    for start, end in candidates:
-        if start > covered + 1:
-            return False
-        covered = max(covered, end)
-        if covered >= last:
-            return True
-    return False
 
 
 def _rule_properties(rule):

@@ -1,6 +1,6 @@
 # Module 01 — Governance, Hierarchy & Access Control
 
-**Status:** Tooling ready, live execution pending.
+**Status:** Role assignments were exported and audited during the 2026-12-31 deployment. No test-group assignment or scope-reduction exercise was run.
 **Security focus:** least privilege, smallest useful RBAC scope, cost guardrails.
 
 ## Objective

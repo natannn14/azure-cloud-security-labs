@@ -21,6 +21,7 @@ def test_count():
 class DocsMatchRepoTest(unittest.TestCase):
     def test_readme_test_count_is_current(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("No live deployment yet", readme)
         claimed = {int(n) for n in re.findall(r"(\d+) unit tests", readme)}
         self.assertTrue(claimed, "README no longer states a test count")
         self.assertEqual(claimed, {test_count()}, "update the test count in README.md")

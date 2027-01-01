@@ -148,6 +148,153 @@ class TestNsgBlindSpots(unittest.TestCase):
     def test_outbound_rules_are_ignored(self):
         self.assertEqual(audit.audit_nsgs(nsg(rule(direction="Outbound"))), [])
 
+    def test_internet_cidrs_are_unioned_within_one_rule(self):
+        findings = audit.audit_nsgs(
+            nsg(
+                rule(
+                    sourceAddressPrefix=None,
+                    sourceAddressPrefixes=["0.0.0.0/1", "128.0.0.0/1"],
+                )
+            )
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertIn("sources in rules r together cover the IPv4 internet", findings[0]["detail"])
+
+    def test_internet_cidrs_are_unioned_across_allow_rules_in_one_nsg(self):
+        findings = audit.audit_nsgs(
+            nsg(
+                rule(name="ssh-lower-half", sourceAddressPrefix="0.0.0.0/1"),
+                rule(name="ssh-upper-half", sourceAddressPrefix="128.0.0.0/1"),
+            )
+        )
+        self.assertEqual(len(findings), 2)
+        for finding in findings:
+            self.assertIn("ssh-lower-half, ssh-upper-half", finding["detail"])
+            self.assertIn("cover the IPv4 internet", finding["detail"])
+
+    def test_single_half_of_internet_is_not_reported(self):
+        self.assertEqual(audit.audit_nsgs(nsg(rule(sourceAddressPrefix="0.0.0.0/1"))), [])
+
+    def test_four_quarter_ranges_cover_the_ipv4_internet(self):
+        findings = audit.audit_nsgs(
+            nsg(
+                rule(
+                    sourceAddressPrefix=None,
+                    sourceAddressPrefixes=[
+                        "0.0.0.0/2",
+                        "64.0.0.0/2",
+                        "128.0.0.0/2",
+                        "192.0.0.0/2",
+                    ],
+                )
+            )
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertIn("cover the IPv4 internet", findings[0]["detail"])
+
+    def test_ipv6_halves_cover_the_internet(self):
+        for port in ("22", "3389"):
+            for separate_rules in (False, True):
+                with self.subTest(port=port, separate_rules=separate_rules):
+                    if separate_rules:
+                        rules = (
+                            rule(name="ipv6-lower", destinationPortRange=port, sourceAddressPrefix="::/1"),
+                            rule(name="ipv6-upper", destinationPortRange=port, sourceAddressPrefix="8000::/1"),
+                        )
+                    else:
+                        rules = (
+                            rule(
+                                destinationPortRange=port,
+                                sourceAddressPrefix=None,
+                                sourceAddressPrefixes=["::/1", "8000::/1"],
+                            ),
+                        )
+                    findings = audit.audit_nsgs(nsg(*rules))
+                    self.assertEqual(len(findings), 2 if separate_rules else 1)
+                    for finding in findings:
+                        self.assertIn("cover the IPv6 internet", finding["detail"])
+
+    def test_cidrs_for_different_ports_or_protocols_are_not_unioned(self):
+        self.assertEqual(
+            audit.audit_nsgs(
+                nsg(
+                    rule(destinationPortRange="22", sourceAddressPrefix="0.0.0.0/1"),
+                    rule(destinationPortRange="3389", sourceAddressPrefix="128.0.0.0/1"),
+                )
+            ),
+            [],
+        )
+        self.assertEqual(
+            audit.audit_nsgs(
+                nsg(
+                    rule(
+                        protocol="Tcp",
+                        destinationPortRange="3389",
+                        sourceAddressPrefix="0.0.0.0/1",
+                    ),
+                    rule(
+                        protocol="Udp",
+                        destinationPortRange="3389",
+                        sourceAddressPrefix="128.0.0.0/1",
+                    ),
+                )
+            ),
+            [],
+        )
+
+    def test_cidrs_in_different_nsgs_are_not_unioned(self):
+        self.assertEqual(
+            audit.audit_nsgs(
+                [
+                    *nsg(rule(name="first", sourceAddressPrefix="0.0.0.0/1")),
+                    *nsg(rule(name="second", sourceAddressPrefix="128.0.0.0/1")),
+                ]
+            ),
+            [],
+        )
+
+    def test_earlier_deny_of_one_half_or_the_whole_blocks_the_union(self):
+        allow = rule(
+            name="ssh-halves",
+            priority=100,
+            sourceAddressPrefix=None,
+            sourceAddressPrefixes=["0.0.0.0/1", "128.0.0.0/1"],
+        )
+        for denied_source in ("0.0.0.0/1", "*"):
+            with self.subTest(denied_source=denied_source):
+                deny = rule(
+                    name="deny-before-allow",
+                    access="Deny",
+                    priority=90,
+                    sourceAddressPrefix=denied_source,
+                )
+                self.assertEqual(audit.audit_nsgs(nsg(deny, allow)), [])
+
+    def test_udp_ssh_and_outbound_split_sources_are_not_reported(self):
+        lower = rule(protocol="Udp", sourceAddressPrefix="0.0.0.0/1")
+        upper = rule(protocol="Udp", sourceAddressPrefix="128.0.0.0/1")
+        self.assertEqual(audit.audit_nsgs(nsg(lower, upper)), [])
+        self.assertEqual(
+            audit.audit_nsgs(nsg(rule(direction="Outbound", sourceAddressPrefix="*"))),
+            [],
+        )
+
+    def test_split_sources_are_reported_for_rdp_tcp_and_udp(self):
+        for protocol in ("Tcp", "Udp"):
+            with self.subTest(protocol=protocol):
+                findings = audit.audit_nsgs(
+                    nsg(
+                        rule(
+                            protocol=protocol,
+                            destinationPortRange="3389",
+                            sourceAddressPrefix=None,
+                            sourceAddressPrefixes=["0.0.0.0/1", "128.0.0.0/1"],
+                        )
+                    )
+                )
+                self.assertEqual(len(findings), 1)
+                self.assertIn("allows 3389", findings[0]["detail"])
+
 
 class TestNsgPartialDeny(unittest.TestCase):
     """A Deny hides an Allow only if it blocks everything the Allow lets in."""
@@ -390,6 +537,19 @@ class TestInputHandling(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("1 item(s) were not recognized", err)
         self.assertIn("No findings", out)
+
+    def test_split_internet_sources_are_a_cli_finding(self):
+        item = nsg(
+            rule(
+                sourceAddressPrefix=None,
+                sourceAddressPrefixes=["0.0.0.0/1", "128.0.0.0/1"],
+            )
+        )[0]
+        code, out, _ = self.run_cli(item)
+        self.assertEqual(code, 1)
+        self.assertIn("1 finding(s)", out)
+        self.assertIn("nsg-test/r", out)
+        self.assertIn("cover the IPv4 internet", out)
 
 
 if __name__ == "__main__":

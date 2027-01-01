@@ -1,6 +1,6 @@
 # Module 03 — Virtual Networking & Perimeter Defense
 
-**Status:** Tooling ready, live execution pending.
+**Status:** VNet and NSG were deployed and their settings read. No VM or traffic test was run; Bastion and VPN were not deployed.
 **Security focus:** NSG least privilege, no SSH/RDP from the internet, Bastion/JIT.
 
 ## Read-only audit
@@ -9,8 +9,8 @@ az network nsg list --query "[].{name:name,group:resourceGroup}" --output table
 az network nsg list --output json > evidence/nsgs.json
 python3 scripts/audit_azure.py evidence/nsgs.json
 ```
-A source of `*`, `Internet` or `0.0.0.0/0` on ports 22/3389 is a
-priority finding.
+A source set covering the full IPv4 or IPv6 internet on ports 22/3389 is a
+priority finding. A single `/1` is half an address family and is not reported.
 
 ## Lab plan
 1. VNet with separate subnets for workload and management.
