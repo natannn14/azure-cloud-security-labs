@@ -2,6 +2,8 @@
 
 **Status:** `infra/main.bicep` is **validated with ARM preflight, not deployed**. This runbook covers **(A)** configuring a cost budget/alert (or verifying Free Trial credit safeguards) and **(B)** running `az deployment group validate` and `what-if` against `infra/main.bicep` without deploying any resources.
 
+For the separately owner-gated deployment, read-only audit, and same-day teardown procedure, see [docs/deploy-audit-teardown-runbook.md](deploy-audit-teardown-runbook.md). This guide remains a preflight guide; it is not evidence that deployment has occurred.
+
 > **What has been run:** on 2026-12-31 (`azure-cli 2.94.0`) the read-only checks, `validate` and `what-if` were run against a Free Trial subscription, using an existing resource group. Results: [`evidence/preflight-2026-12-31.json`](../evidence/preflight-2026-12-31.json). `az group create`, `az deployment group create` and the deletion step were **not** run. Never commit real subscription IDs, tenant IDs, billing account IDs, emails, public IPs, or real resource names to this repository.
 
 ---
@@ -39,7 +41,7 @@ Before configuring alerts, keep these verified Azure platform behaviors straight
 - **Scopes:** budgets can live at several [scopes](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-work-scopes); for Microsoft Customer Agreement these include billing account, billing profile and invoice section.
 - **If you have no budget at any scope:**
   1. **Keep the Free Trial Spending Limit ON** and monitor remaining promotional credit in the portal under **Cost Management + Billing → Credits** (or **Subscriptions → your Free Trial subscription → Spending rate and forecast / Credits**) ([Azure spending limit](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit)).
-  2. **Upgrade to Pay-As-You-Go** only if you understand the trade-off: upgrading **removes** the Free Trial Spending Limit, so create a budget immediately afterward ([Upgrade your Azure subscription](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/upgrade-azure-subscription)).
+  2. Do not change the subscription plan to get around budget limitations; keep the Spending Limit on and monitor the remaining trial credit.
 
 ---
 
@@ -99,7 +101,7 @@ Portal path documented in [Tutorial: Create and manage budgets](https://learn.mi
 7. Click **Create**.
 
 **If the portal blocks budget creation on Free Trial** (e.g., `"Cost Management budgets is not supported for this account"`):
-1. Do **not** upgrade blindly if you want to keep the Free Trial hard Spending Limit.
+1. Keep the Free Trial Spending Limit **ON**; do not change the subscription plan to bypass a budget limitation.
 2. In **Cost Management + Billing → Credits** (or **Subscriptions → your Free Trial subscription**), verify that the **Spending Limit** is **ON** and check your remaining promotional credit and trial expiration date.
 
 ### Step 2.2 — Assistant, after your confirmation: Confirm budget read-only via CLI
@@ -269,7 +271,7 @@ az group create \
 - **What it does:** Creates an empty Azure resource group container in `brazilsouth` with lab governance tags.
 - **Read-only or creates/modifies something:** **Creates a resource group** on your Azure subscription. Requires `Microsoft.Resources/subscriptions/resourceGroups/write` (subscription **Contributor** or **Owner**).
 - **Cost:** Free (`$0`). Resource groups are logical containers with no direct fee; charges apply only to billable resources deployed inside them.
-- **How to undo:** Run `az group show --name rg-lab-security --output table` to verify the name, then `az group delete --name rg-lab-security --yes --no-wait` (Step 9).
+- **How to undo:** Run `az group show --name rg-lab-security --output table` to verify the name, then `az group delete --name rg-lab-security --yes` (Step 9).
 - **Expected on success:** JSON output showing `"name": "rg-lab-security"`, `"location": "brazilsouth"`, `"provisioningState": "Succeeded"`, and the three tags.
 - **Expected on failure:** `AuthorizationFailed` (insufficient subscription role), `InvalidLocation` / policy restriction, or `ResourceGroupBeingDeleted` if a previous deletion of `rg-lab-security` is still finishing.
 
@@ -389,14 +391,14 @@ az group show --name rg-lab-security --output table && \
 Run this **only if** Step 9.1 listed no resources and Step 6 created the group in this session. Otherwise stop.
 
 ```bash
-az group delete --name rg-lab-security --yes --no-wait
+az group delete --name rg-lab-security --yes
 ```
 
-- **What it does:** Initiates asynchronous deletion of `rg-lab-security` (and anything inside it).
+- **What it does:** Deletes `rg-lab-security` (and anything inside it) and waits for Azure to finish.
 - **Read-only or creates/modifies something:** **Deletes** `rg-lab-security` irreversibly.
 - **Cost:** Free (`$0`); prevents any lingering resources from accruing future cost.
 - **How to undo:** Irreversible once executed ([Manage Azure resource groups by using Azure CLI](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/manage-resource-groups-cli) — see `az group delete` guidance). Re-create an empty RG with Step 6 if needed again.
-- **Expected on success:** Exits `0` immediately (`--no-wait` returns while ARM completes deletion in the background). You can verify completion later with `az group exists --name rg-lab-security` returning `false`.
+- **Expected on success:** Exits `0` after deletion completes. Confirm with `az group exists --name rg-lab-security` returning `false`.
 - **Expected on failure:** `ResourceGroupNotFound` (already absent) or `AuthorizationFailed` (missing `/delete` permission).
 
 ---
@@ -435,7 +437,6 @@ az group delete --name rg-lab-security --yes --no-wait
 - [Understand Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data)
 - [Assign access to Cost Management data](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/assign-access-acm-data)
 - [Azure spending limit](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/spending-limit)
-- [Upgrade your Azure subscription](https://learn.microsoft.com/en-us/azure/cost-management-billing/manage/upgrade-azure-subscription)
 - [`az consumption budget` CLI reference](https://learn.microsoft.com/en-us/cli/azure/consumption/budget)
 - [`az deployment group` CLI reference](https://learn.microsoft.com/en-us/cli/azure/deployment/group)
 - [Deploy Bicep files with Azure CLI](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/deploy-cli)
