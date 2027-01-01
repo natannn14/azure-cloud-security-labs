@@ -8,7 +8,8 @@
 
 Azure security labs for read-only posture auditing, RBAC review, network
 perimeter defense, and storage/Key Vault configuration. Identity and
-monitoring work that has not been run is marked planned below.
+monitoring work that has not been run is marked planned below. Built with
+the Azure Crew, C³ (Cloud Computing Club) at IF Goiano.
 
 > **In 30 seconds:** I built a read-only Azure posture audit in Python
 > that flags broad RBAC at subscription scope, SSH/RDP open to the
@@ -62,7 +63,7 @@ Audit tooling ready and tested in CI. The Bicep baseline passed ARM preflight ([
 | RBAC posture auditing | `01-governance-rbac/`, `scripts/audit_azure.py` |
 | VNet / NSG configuration review | `03-networking-nsg-bastion/`, NSG audit checks |
 | Storage / Key Vault configuration review | `04-storage-keyvault/`, storage audit checks |
-| Python automation & testing | `scripts/audit_azure.py`, `scripts/check_ssh_template.py`, `tests/` (119 unit tests) |
+| Python automation & testing | `scripts/audit_azure.py`, `scripts/check_ssh_template.py`, `tests/` (120 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
 | Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (deployed once, audited, deleted) |
 
@@ -107,8 +108,8 @@ protocol, source, destination and source port. A Deny
 from `0.0.0.0/0` does not cancel an Allow from `*` or `Internet`, because IPv6 is left
 open; this is reported even if the network has no IPv6 today.
 
-The audit combines source CIDRs only when their union covers a complete IPv4 or IPv6
-internet, and only for the same NSG, admin port, and transport protocol. A lone `/1`
+The audit combines source CIDRs only when their union covers all public IPv4 or IPv6
+addresses (leaving out private or multicast ranges does not hide it), and only for the same NSG, admin port, and transport protocol. A lone `/1`
 source covers half an address family and is not reported by this whole-internet check.
 Earlier Denies that fully cover an Allow's source ranges still suppress that finding.
 
@@ -170,7 +171,7 @@ resource data are committed; evidence is sanitized before it lands here.
 
 ## How AI was used
 
-Since 2026-12-14, I have used AI assistants, including Claude Code,
+Since mid-December 2026, I have used AI assistants, including Claude Code,
 GitHub Copilot, and others, under my direction to write code, tests, and
 most documentation here. Some AI-assisted commits name an AI co-author
 in the commit trailer; not every AI-assisted commit has one. For the

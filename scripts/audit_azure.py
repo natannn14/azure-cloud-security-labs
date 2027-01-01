@@ -17,7 +17,7 @@ Checks (lab baseline, not a compliance verdict):
     `0.0.0.0/0` or `::/0`, including port ranges such as 20-30 or 0-65535
     and source lists where the internet is not the first entry. CIDRs are
     unioned within one rule and across inbound Allow rules in the same NSG
-    only when they cover an entire address family for the same port and
+    only when they cover all public addresses of a family for the same port and
     protocol; one half of an address family alone is not reported. SSH is
     TCP and RDP is TCP and UDP, so a UDP Allow counts only for 3389, and an
     ICMP, ESP or AH Allow for neither. A missing or unrecognized Allow
@@ -54,6 +54,13 @@ from pathlib import Path
 BROAD_ROLES = {"owner", "contributor", "user access administrator"}
 ADMIN_PORTS = (22, 3389)
 ADMIN_PROTOCOLS = {22: {"tcp"}, 3389: {"tcp", "udp"}}
+# Ranges that are not public internet. Leaving them out of a source list (for example
+# "everything except multicast") must not make an open rule look restricted.
+NON_PUBLIC = [ipaddress.ip_network(n) for n in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+    "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/3",
+    "::/3", "4000::/2", "8000::/1",  # public IPv6 is 2000::/3
+)]
 NSG_PROTOCOLS = {"tcp", "udp", "icmp", "esp", "ah"}
 STORAGE_KEYS = {
     "allowBlobPublicAccess",
@@ -173,14 +180,14 @@ def _source_networks(rule: dict) -> list:
 
 
 def _covers_family(networks: list, version: int) -> bool:
-    """Whether a union of CIDRs covers every address in an IP family."""
+    """Whether a union of CIDRs covers every public address in an IP family."""
+    if not any(net.version == version for net in networks):
+        return False
     candidates = sorted(
         (int(net.network_address), int(net.broadcast_address))
-        for net in networks
+        for net in [*networks, *NON_PUBLIC]
         if net.version == version
     )
-    if not candidates:
-        return False
     first, last = (0, (1 << 32) - 1) if version == 4 else (0, (1 << 128) - 1)
     covered = first - 1
     for start, end in candidates:

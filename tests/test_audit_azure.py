@@ -175,6 +175,24 @@ class TestNsgBlindSpots(unittest.TestCase):
     def test_single_half_of_internet_is_not_reported(self):
         self.assertEqual(audit.audit_nsgs(nsg(rule(sourceAddressPrefix="0.0.0.0/1"))), [])
 
+    def test_leaving_out_non_public_ranges_does_not_hide_an_open_rule(self):
+        private = [n for n in map(audit.ipaddress.ip_network, ("10.0.0.0/8", "224.0.0.0/3"))]
+        everything = [audit.ipaddress.ip_network("0.0.0.0/0")]
+        for net in private:
+            everything = [
+                part for whole in everything
+                for part in (whole.address_exclude(net) if net.subnet_of(whole) else [whole])
+            ]
+        public_only = [str(net) for net in everything]
+        for sources in (public_only, ["2000::/3"]):
+            with self.subTest(sources=sources):
+                opened = rule(sourceAddressPrefix=None, sourceAddressPrefixes=sources)
+                self.assertEqual(len(audit.audit_nsgs(nsg(opened))), 1)
+        for sources in (public_only[:-1], ["10.0.0.0/8", "192.168.0.0/16"], ["2001:db8::/32"]):
+            with self.subTest(sources=sources):
+                limited = rule(sourceAddressPrefix=None, sourceAddressPrefixes=sources)
+                self.assertEqual(audit.audit_nsgs(nsg(limited)), [])
+
     def test_four_quarter_ranges_cover_the_ipv4_internet(self):
         findings = audit.audit_nsgs(
             nsg(
