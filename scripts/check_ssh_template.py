@@ -20,6 +20,10 @@ RULE_TYPE = f"{NSG_TYPE}/securityrules"
 DEPLOYMENT_TYPE = "microsoft.resources/deployments"
 GUARDED_ADMIN_PARAMETER = "[parameters('adminSourcePrefix')]"
 OPEN_TAGS = {"*", "internet", "any"}
+# The only service tags that stay inside the network. Others, such as AzureCloud,
+# include addresses that anyone can rent.
+INTERNAL_TAGS = {"virtualnetwork", "azureloadbalancer"}
+PORT = re.compile(r"\*|\d+(\s*-\s*\d+)?")
 
 
 class UnresolvedExpression(ValueError):
@@ -139,12 +143,12 @@ def _networks(sources):
         try:
             network = ipaddress.ip_network(token, strict=False)
         except ValueError:
-            if "/" in token:
-                issues.append(f"invalid source CIDR {token!r}")
+            if lowered not in INTERNAL_TAGS:
+                issues.append(f"source {token!r} is not an address or an internal tag")
             continue
         networks.append(network)
         if validate_admin_source_prefix(token):
-            issues.append(f"source {token!r} is broader than /24")
+            issues.append(f"source {token!r} is broader than /{24 if network.version == 4 else 48}")
     return networks, issues
 
 
@@ -194,6 +198,9 @@ def _inspect_rule(rule, resolver, nsg_name, rule_name, condition, findings):
     if properties is None:
         findings.append(_rule_finding(nsg_name, rule_name, "rule properties are unresolved"))
         return None
+    if _has(properties, "copy"):
+        findings.append(_rule_finding(nsg_name, rule_name, "properties built by a loop cannot be inspected"))
+        return None
     try:
         direction = _resolve_field(resolver, properties, "direction")
         access = _resolve_field(resolver, properties, "access")
@@ -226,6 +233,14 @@ def _inspect_rule(rule, resolver, nsg_name, rule_name, condition, findings):
                     ports[name] = resolver.resolve(_get(properties, name))
         if not ports:
             raise UnresolvedExpression("destination port is missing")
+        tokens = [
+            part.strip()
+            for value in ports.values() if value is not None
+            for item in (value if isinstance(value, list) else [value])
+            for part in str(item).split(",")
+        ]
+        if not tokens or any(not PORT.fullmatch(token) for token in tokens):
+            raise UnresolvedExpression("destination port is missing or not understood")
         spans = _port_spans(ports)
         if not any(low <= 22 <= high for low, high in spans):
             if any(
@@ -290,12 +305,14 @@ def check(template):
             return 0
         count = 0
 
-        def visit(resource, parent_condition=True):
+        def visit(resource, parent_condition=True, parent_kind=""):
             nonlocal count
             if not isinstance(resource, dict):
                 input_errors.append("resource entry must be an object")
                 return
             kind = str(_get(resource, "type", "")).lower()
+            if parent_kind and not kind.startswith("microsoft."):
+                kind = f"{parent_kind}/{kind}"  # a nested child names only its own segment
             name = str(_get(resource, "name", "unnamed"))
             condition = _condition(parent_condition, resolver.condition(_get(resource, "condition")))
             if kind == NSG_TYPE:
@@ -307,6 +324,11 @@ def check(template):
                     if not isinstance(properties, dict):
                         findings.append(_rule_finding(name, "unknown-rule", "NSG properties are unresolved"))
                     else:
+                        if _has(properties, "copy"):
+                            # Bicep compiles `securityRules: [for ...]` to this, with no
+                            # securityRules key: without this check the rules are invisible.
+                            findings.append(_rule_finding(
+                                name, "unknown-rule", "rules built by a loop cannot be inspected"))
                         rules = _get(properties, "securityRules", [])
                         if isinstance(rules, list):
                             for index, rule in enumerate(rules):
@@ -343,7 +365,7 @@ def check(template):
             if child_resources:
                 try:
                     for child in _items(child_resources):
-                        visit(child, condition)
+                        visit(child, condition, kind)
                 except ValueError as exc:
                     input_errors.append(f"{name}: {exc}")
 

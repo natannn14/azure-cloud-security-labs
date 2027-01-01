@@ -86,6 +86,28 @@ class TestCheckSshTemplate(unittest.TestCase):
         )
         self.assertIn("internet-wide source 'Internet'", findings[0])
 
+    def test_rules_or_sources_built_by_a_loop_are_rejected(self):
+        looped = nsg()
+        looped["properties"] = {"copy": [{"name": "securityRules", "input": rule()}]}
+        self.assertIn("loop", self.findings(looped)[0])
+        sources = [{"name": "sourceAddressPrefixes", "input": "0.0.0.0/0"}]
+        self.assertIn("loop", self.findings(nsg(rule(copy=sources)))[0])
+
+    def test_unknown_sources_and_ports_are_rejected(self):
+        for source in ("AzureCloud", "0.0.0.0-255.255.255.255", "2000::/24", "2001:db8::/47"):
+            with self.subTest(source=source):
+                self.assertTrue(self.findings(nsg(rule(sourceAddressPrefix=source))))
+        for port in ("ssh", "20:30", None):
+            with self.subTest(port=port):
+                self.assertTrue(self.findings(nsg(rule(destinationPortRange=port))))
+        for source in ("VirtualNetwork", "AzureLoadBalancer", "2001:db8::/48"):
+            with self.subTest(source=source):
+                self.assertEqual(self.findings(nsg(rule(sourceAddressPrefix=source))), [])
+
+    def test_child_rule_with_a_relative_type_is_checked(self):
+        child = {**rule(sourceAddressPrefix="*"), "type": "securityRules"}
+        self.assertTrue(self.findings(nsg(resources=[child])))
+
     def test_wildcard_protocol_and_all_supported_ssh_port_forms(self):
         for protocol, ports in (
             ("*", "22"),

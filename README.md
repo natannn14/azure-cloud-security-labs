@@ -65,7 +65,7 @@ Audit tooling ready and tested in CI. The Bicep baseline is validated with ARM p
 | VNet / NSG perimeter defense | `03-networking-nsg-bastion/`, NSG audit checks |
 | Storage & Key Vault hardening | `04-storage-keyvault/`, storage audit checks |
 | Defender / Log Analytics / KQL | `05-monitoring-defender/`, `queries/kql/` |
-| Python automation & testing | `scripts/audit_azure.py`, `scripts/check_ssh_template.py`, `tests/` (105 unit tests) |
+| Python automation & testing | `scripts/audit_azure.py`, `scripts/check_ssh_template.py`, `tests/` (108 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
 | Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (validated with ARM preflight, not deployed) |
 
@@ -111,9 +111,10 @@ from `0.0.0.0/0` does not cancel an Allow from `*` or `Internet`, because IPv6 i
 open; this is reported even if the network has no IPv6 today.
 
 CI also checks the compiled ARM template for inbound Allow rules on TCP/22. It rejects
-internet tags, internet-wide CIDRs, CIDRs broader than `/24` (the same limit used by
-the deployment parameter guard), and source-prefix sets that together cover an IP
-family's internet. This is a template-only check: it says nothing about NSGs already
+internet-wide sources, CIDRs broader than `/24` for IPv4 or `/48` for IPv6 (the limits of
+the deployment parameter guard), source sets that together cover an IP family's internet,
+and anything it cannot read: loops, unresolved expressions, and service tags other than
+`VirtualNetwork` and `AzureLoadBalancer`. This is a template-only check: it says nothing about NSGs already
 in Azure or the value supplied for `adminSourcePrefix` at deployment time. It checks
 SSH only, not other ports. It does not model Deny-rule shadowing, so an Allow that
 would be blocked by another rule may still be reported.
