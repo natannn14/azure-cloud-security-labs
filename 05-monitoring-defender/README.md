@@ -1,6 +1,6 @@
 # Module 05 — Cloud Posture & Log Telemetry
 
-**Status:** Planned, KQL queries ready.
+**Status:** Planned. KQL queries are written but have never been run; no logs were captured.
 **Security focus:** Defender for Cloud posture, Log Analytics, alert triage.
 
 ## Objective

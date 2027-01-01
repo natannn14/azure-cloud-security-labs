@@ -14,15 +14,18 @@ Checks (lab baseline, not a compliance verdict):
   - Owner, Contributor or User Access Administrator at subscription,
     management-group or root scope (broad privilege)
   - NSG inbound Allow reaching SSH/RDP (22/3389) from the Internet, `*`,
-    0.0.0.0/0 or ::/0, including port ranges such as 20-30 or 0-65535 and
-    source lists where the internet is not the first entry. SSH is TCP and
-    RDP is TCP and UDP, so a UDP Allow counts only for 3389, and an ICMP,
-    ESP or AH Allow for neither. A missing or unrecognized Allow protocol is
-    treated as `*`. An Allow is skipped for a port only when Deny rules with
-    a lower priority number block all of the internet traffic it would let
-    through on that port: protocol, source, destination and source port.
-    A partial Deny does not hide the finding. `*` and Internet cover IPv4 and
-    IPv6, while 0.0.0.0/0 covers only IPv4 and ::/0 only IPv6. A Deny with a
+    `0.0.0.0/0` or `::/0`, including port ranges such as 20-30 or 0-65535
+    and source lists where the internet is not the first entry. CIDRs are
+    unioned within one rule and across inbound Allow rules in the same NSG
+    only when they cover all public addresses of a family for the same port and
+    protocol; one half of an address family alone is not reported. SSH is
+    TCP and RDP is TCP and UDP, so a UDP Allow counts only for 3389, and an
+    ICMP, ESP or AH Allow for neither. A missing or unrecognized Allow
+    protocol is treated as `*`. An Allow is skipped for a port only when
+    earlier Deny rules block all of its source networks and protocols on
+    that port: protocol, source, destination and source port. A partial
+    Deny does not hide the finding. `*` and Internet cover IPv4 and IPv6,
+    while `0.0.0.0/0` covers only IPv4 and `::/0` only IPv6. A Deny with a
     missing protocol, destination or source port is not assumed to cover it.
   - Storage: anonymous blob access, shared-key access, TLS below 1.2,
     public network access. A field that is *unset* is not assumed safe: ARM
@@ -49,9 +52,15 @@ import sys
 from pathlib import Path
 
 BROAD_ROLES = {"owner", "contributor", "user access administrator"}
-OPEN_SOURCES = {"*", "internet", "0.0.0.0/0", "::/0", "any"}
 ADMIN_PORTS = (22, 3389)
 ADMIN_PROTOCOLS = {22: {"tcp"}, 3389: {"tcp", "udp"}}
+# Ranges that are not public internet. Leaving them out of a source list (for example
+# "everything except multicast") must not make an open rule look restricted.
+NON_PUBLIC = [ipaddress.ip_network(n) for n in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+    "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/3",
+    "::/3", "4000::/2", "8000::/1",  # public IPv6 is 2000::/3
+)]
 NSG_PROTOCOLS = {"tcp", "udp", "icmp", "esp", "ah"}
 STORAGE_KEYS = {
     "allowBlobPublicAccess",
@@ -154,29 +163,40 @@ def _allowed_protocols(allow: dict, port: int) -> set[str]:
     return ADMIN_PROTOCOLS[port]  # `*`, missing or unrecognized: assume all
 
 
-def _is_open_source(source: str) -> bool:
-    if source in OPEN_SOURCES:
-        return True
-    try:
-        return ipaddress.ip_network(source, strict=False).prefixlen == 0
-    except ValueError:
-        return False
-
-
-def _open_sources(rule: dict) -> list[str]:
-    sources = _values(rule, "sourceAddressPrefix", "sourceAddressPrefixes")
-    return [s for s in sources if _is_open_source(s)]
-
-
-def _families(rule: dict) -> set[int]:
-    """IP versions of the internet that a rule's sources cover."""
-    families = set()
-    for source in _open_sources(rule):
+def _source_networks(rule: dict) -> list:
+    """Parsed source CIDRs, expanding Azure's all-address tags by IP family."""
+    networks = []
+    for source in _values(rule, "sourceAddressPrefix", "sourceAddressPrefixes"):
         if source in ("*", "any", "internet"):
-            families |= {4, 6}
-        else:
-            families.add(ipaddress.ip_network(source, strict=False).version)
-    return families
+            networks.extend(
+                (ipaddress.ip_network("0.0.0.0/0"), ipaddress.ip_network("::/0"))
+            )
+            continue
+        try:
+            networks.append(ipaddress.ip_network(source, strict=False))
+        except ValueError:
+            continue
+    return networks
+
+
+def _covers_family(networks: list, version: int) -> bool:
+    """Whether a union of CIDRs covers every public address in an IP family."""
+    if not any(net.version == version for net in networks):
+        return False
+    candidates = sorted(
+        (int(net.network_address), int(net.broadcast_address))
+        for net in [*networks, *NON_PUBLIC]
+        if net.version == version
+    )
+    first, last = (0, (1 << 32) - 1) if version == 4 else (0, (1 << 128) - 1)
+    covered = first - 1
+    for start, end in candidates:
+        if start > covered + 1:
+            return False
+        covered = max(covered, end)
+        if covered >= last:
+            return True
+    return False
 
 
 def _destinations(rule: dict) -> list[str]:
@@ -220,12 +240,12 @@ def _priority(rule: dict):
         return None
 
 
-def _is_blocked(allow: dict, port: int, denies: list[dict]) -> bool:
-    """True if these earlier Denies stop all internet traffic the Allow admits."""
+def _remaining_sources(allow: dict, port: int, denies: list[dict]) -> dict[str, list]:
+    """Source networks still admitted per protocol after applicable Denies."""
     remaining = {
-        (p, family)
-        for p in _allowed_protocols(allow, port)
-        for family in _families(allow)
+        (protocol, network)
+        for protocol in _allowed_protocols(allow, port)
+        for network in _source_networks(allow)
     }
     for deny in denies:
         if (
@@ -234,13 +254,21 @@ def _is_blocked(allow: dict, port: int, denies: list[dict]) -> bool:
             and _covers_source_ports(deny, allow)
         ):
             denied = str(deny.get("protocol") or "").lower()
-            families = _families(deny)
+            denied_networks = _source_networks(deny)
             remaining = {
-                (p, family)
-                for p, family in remaining
-                if denied not in ("*", p) or family not in families
+                (protocol, network)
+                for protocol, network in remaining
+                if denied not in ("*", protocol)
+                or not any(
+                    network.version == denied_network.version
+                    and network.subnet_of(denied_network)
+                    for denied_network in denied_networks
+                )
             }
-    return not remaining
+    by_protocol: dict[str, list] = {}
+    for protocol, network in remaining:
+        by_protocol.setdefault(protocol, []).append(network)
+    return by_protocol
 
 
 def audit_nsgs(items: list[dict]) -> list[dict]:
@@ -252,33 +280,64 @@ def audit_nsgs(items: list[dict]) -> list[dict]:
             if str(r.get("direction", "")).lower() == "inbound"
         ]
         denies = [r for r in rules if str(r.get("access", "")).lower() == "deny"]
-        for rule in rules:
+        grouped_sources: dict[tuple[int, str, int], list[tuple[int, list]]] = {}
+        for rule_index, rule in enumerate(rules):
             if str(rule.get("access", "")).lower() != "allow":
                 continue
-            open_sources = _open_sources(rule)
-            exposed = {
-                p for p in _admin_ports_covered(rule) if _allowed_protocols(rule, p)
-            }
-            if not open_sources or not exposed:
+            networks = _source_networks(rule)
+            if not networks:
                 continue
-            # Only Denies evaluated first (lower priority number) can make this
-            # Allow ineffective, and only if together they cover all of it.
             priority = _priority(rule)
+            earlier = []
             if priority is not None:
                 earlier = [
                     d for d in denies
                     if _priority(d) is not None and _priority(d) < priority
                 ]
-                exposed = {p for p in exposed if not _is_blocked(rule, p, earlier)}
-            if not exposed:
-                continue
-            ports = ",".join(str(p) for p in sorted(exposed))
+            for port in _admin_ports_covered(rule):
+                for protocol, remaining in _remaining_sources(rule, port, earlier).items():
+                    for version in (4, 6):
+                        family_networks = [
+                            network for network in remaining if network.version == version
+                        ]
+                        if family_networks:
+                            grouped_sources.setdefault(
+                                (port, protocol, version), []
+                            ).append((rule_index, family_networks))
+
+        exposed_by_rule: dict[int, set[tuple[int, int, str]]] = {}
+        contributors: dict[tuple[int, int, int, str], set[int]] = {}
+        for (port, protocol, version), members in grouped_sources.items():
+            networks = [network for _, member_networks in members for network in member_networks]
+            if _covers_family(networks, version):
+                for rule_index, _ in members:
+                    exposure = (port, version, protocol)
+                    exposed_by_rule.setdefault(rule_index, set()).add(exposure)
+                    contributors.setdefault((rule_index, port, version, protocol), set()).update(
+                        member_index for member_index, _ in members
+                    )
+
+        for rule_index, exposures in exposed_by_rule.items():
+            rule = rules[rule_index]
+            sources = _values(rule, "sourceAddressPrefix", "sourceAddressPrefixes")
+            source_text = ", ".join(sources) if sources else "unresolved source"
+            family_text = []
+            for port, version, protocol in sorted(exposures):
+                contributing_rules = sorted(
+                    rules[member].get("name", "rule")
+                    for member in contributors[(rule_index, port, version, protocol)]
+                )
+                family_text.append(
+                    f"sources in rules {', '.join(contributing_rules)} together cover "
+                    f"the IPv{version} internet for {protocol.upper()}/{port}"
+                )
+            ports = ",".join(str(p) for p in sorted({port for port, _, _ in exposures}))
             findings.append(
                 {
                     "severity": "high",
                     "type": "nsg_admin_port_open_to_internet",
                     "detail": f"{nsg.get('name', 'nsg')}/{rule.get('name', 'rule')} "
-                    f"allows {ports} from {', '.join(open_sources)}",
+                    f"allows {ports} from {source_text}; {'; '.join(family_text)}",
                     "reason": "SSH/RDP open to the internet invites "
                     "brute-force; restrict source or use Bastion/JIT.",
                 }

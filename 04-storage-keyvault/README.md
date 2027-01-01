@@ -1,8 +1,8 @@
 # Module 04 — Data Protection & Secrets Management
 
-**Status:** Tooling ready, live execution pending.
-**Security focus:** no public blob access, TLS 1.2+, Entra ID over shared keys,
-Key Vault with soft-delete/purge protection and managed identity access.
+**Status:** Storage and Key Vault were deployed and their settings read. No SAS flow was tested.
+**Security focus:** no public blob access, TLS 1.2+, shared-key access disabled,
+and Key Vault network and retention settings.
 
 ## Read-only audit
 ```bash
