@@ -19,6 +19,48 @@ jobs:
         run: az bicep build --file infra/main.bicep --stdout > "$RUNNER_TEMP/main.json"
       - name: Key Vault never gets enablePurgeProtection false
         run: python scripts/check_purge_protection.py "$RUNNER_TEMP/main.json"
+      - name: Compiled ARM rejects internet-wide SSH
+        run: |
+          python scripts/check_ssh_template.py "$RUNNER_TEMP/main.json"
+          python - "$RUNNER_TEMP/open-ssh.bicep" <<'PY'
+          from pathlib import Path
+          import sys
+          source = Path("infra/main.bicep").read_text(encoding="utf-8")
+          old = "sourceAddressPrefix: adminSourcePrefix"
+          assert source.count(old) == 1, "expected exactly one admin source prefix"
+          Path(sys.argv[1]).write_text(source.replace(old, "sourceAddressPrefix: '0.0.0.0/0'"), encoding="utf-8")
+          PY
+          grep -Fq "sourceAddressPrefix: '0.0.0.0/0'" "$RUNNER_TEMP/open-ssh.bicep"
+          az bicep build --file "$RUNNER_TEMP/open-ssh.bicep" --stdout > "$RUNNER_TEMP/open-ssh.json"
+          if python scripts/check_ssh_template.py "$RUNNER_TEMP/open-ssh.json" > "$RUNNER_TEMP/open-ssh.txt"; then
+            echo 'SSH template check accepted an internet-wide source'
+            exit 1
+          else
+            status=$?
+          fi
+          test "$status" -eq 1
+          grep -F "source '0.0.0.0/0' is broader than /24" "$RUNNER_TEMP/open-ssh.txt"
+      - name: SSH template check catches split internet CIDRs
+        run: |
+          python - "$RUNNER_TEMP/split-ssh.bicep" <<'PY'
+          from pathlib import Path
+          import sys
+          source = Path("infra/main.bicep").read_text(encoding="utf-8")
+          old = "sourceAddressPrefix: adminSourcePrefix"
+          new = "sourceAddressPrefixes: ['0.0.0.0/1', '128.0.0.0/1']"
+          assert source.count(old) == 1, "expected exactly one admin source prefix"
+          Path(sys.argv[1]).write_text(source.replace(old, new), encoding="utf-8")
+          PY
+          grep -Fq "sourceAddressPrefixes: ['0.0.0.0/1', '128.0.0.0/1']" "$RUNNER_TEMP/split-ssh.bicep"
+          az bicep build --file "$RUNNER_TEMP/split-ssh.bicep" --stdout > "$RUNNER_TEMP/split-ssh.json"
+          if python scripts/check_ssh_template.py "$RUNNER_TEMP/split-ssh.json" > "$RUNNER_TEMP/split-ssh.txt"; then
+            echo 'SSH template check accepted source CIDRs that cover the internet'
+            exit 1
+          else
+            status=$?
+          fi
+          test "$status" -eq 1
+          grep -F "sources together cover the IPv4 internet" "$RUNNER_TEMP/split-ssh.txt"
       - name: Purge protection check rejects the old template
         run: |
           sed 's/enablePurgeProtection ? true : null$/enablePurgeProtection/' infra/main.bicep > "$RUNNER_TEMP/old.bicep"
