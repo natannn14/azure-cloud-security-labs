@@ -1,0 +1,8 @@
+// Key Vault requests refused with HTTP 403, last 24h (Log Analytics).
+// Columns that identify a caller or a resource are left out on purpose.
+AZKVAuditLogs
+| where TimeGenerated > ago(24h)
+| where HttpStatusCode == 403
+| project TimeGenerated, OperationName, HttpStatusCode, ResultSignature,
+          ResultType, IsRbacAuthorized, IsAddressAuthorized
+| order by TimeGenerated desc

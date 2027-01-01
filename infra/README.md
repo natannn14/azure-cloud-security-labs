@@ -23,8 +23,36 @@ proof: the same controls the audit tool checks, expressed as code.
   property is omitted from the template, because Azure does not
   accept `false` for it.
 
-These match the findings in `scripts/audit_azure.py`, so the loop is:
-audit finds it, Bicep prevents it, audit verifies it.
+The NSG and storage controls match the findings in
+`scripts/audit_azure.py`, so the loop is: audit finds it, Bicep
+prevents it, audit verifies it. The audit does not check Key Vault.
+
+## Audit logging (`infra/monitoring.bicep`)
+Compiled only, never deployed. It is deployed after `infra/main.bicep`,
+into the same resource group, and creates a Log Analytics workspace
+(30-day retention, approximate 0.1 GB daily cap, local authentication off, public
+ingestion disabled) plus a diagnostic setting that sends the Key
+Vault `AuditEvent` log to the `AZKVAuditLogs` table. Queries are in
+`queries/kql/keyvault-denied-requests.kql` and
+`queries/kql/keyvault-operations-summary.kql`.
+
+**Accepted exception:** public query access to the workspace stays
+enabled so the KQL can be run from the owner's laptop. Entra ID
+sign-in and RBAC are still required. Closing it needs Private Link.
+
+## Template checks
+CI runs `scripts/check_data_services_template.py` on the compiled
+templates. These settings must be secure literals; a missing value or
+an expression counts as insecure:
+- Storage: blob public access, shared key, TLS version, HTTPS only,
+  public network access, default network action.
+- Key Vault: RBAC, soft delete, public network access, default
+  network action.
+- Workspace: public ingestion and local authentication. Public query
+  access is the accepted exception above and is not checked.
+
+Other settings (SFTP, IP rules, the daily cap) are not checked. It
+reads the template only, not deployed resources.
 
 ## Safe deployment flow
 

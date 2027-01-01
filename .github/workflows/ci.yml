@@ -17,6 +17,12 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Bicep build (validate template)
         run: az bicep build --file infra/main.bicep --stdout > "$RUNNER_TEMP/main.json"
+      - name: Bicep build (monitoring template)
+        run: az bicep build --file infra/monitoring.bicep --stdout > "$RUNNER_TEMP/monitoring.json"
+      - name: Compiled storage, Key Vault and workspace settings are explicitly secure
+        run: |
+          python scripts/check_data_services_template.py "$RUNNER_TEMP/main.json" storage vault
+          python scripts/check_data_services_template.py "$RUNNER_TEMP/monitoring.json" workspace
       - name: Key Vault never gets enablePurgeProtection false
         run: python scripts/check_purge_protection.py "$RUNNER_TEMP/main.json"
       - name: Compiled ARM rejects internet-wide SSH
@@ -69,6 +75,36 @@ jobs:
           if python scripts/check_purge_protection.py "$RUNNER_TEMP/old.json" > "$RUNNER_TEMP/old.txt"; then echo 'check accepted the old template'; exit 1; fi
           cat "$RUNNER_TEMP/old.txt"
           grep -F "enablePurgeProtection is \"[parameters('enablePurgeProtection')]\"" "$RUNNER_TEMP/old.txt"
+      # The insecure copy exists only in $RUNNER_TEMP: it is compiled to test the
+      # checker, never committed and never deployed.
+      - name: Data services check rejects insecure storage and Key Vault
+        run: |
+          python - "$RUNNER_TEMP/insecure-data.bicep" <<'PY'
+          from pathlib import Path
+          import sys
+          source = Path("infra/main.bicep").read_text(encoding="utf-8")
+          for old, new, expected in (
+              ("allowBlobPublicAccess: false", "allowBlobPublicAccess: true", 1),
+              ("minimumTlsVersion: 'TLS1_2'", "minimumTlsVersion: 'TLS1_0'", 1),
+              ("publicNetworkAccess: 'Disabled'", "publicNetworkAccess: 'Enabled'", 2),
+          ):
+              assert source.count(old) == expected, f"expected {expected} of {old}"
+              source = source.replace(old, new)
+          Path(sys.argv[1]).write_text(source, encoding="utf-8")
+          PY
+          az bicep build --file "$RUNNER_TEMP/insecure-data.bicep" --stdout > "$RUNNER_TEMP/insecure-data.json"
+          if python scripts/check_data_services_template.py "$RUNNER_TEMP/insecure-data.json" > "$RUNNER_TEMP/insecure-data.txt"; then
+            echo 'data services check accepted insecure settings'
+            exit 1
+          else
+            status=$?
+          fi
+          cat "$RUNNER_TEMP/insecure-data.txt"
+          test "$status" -eq 1
+          grep -F 'allowBlobPublicAccess must be false, got true' "$RUNNER_TEMP/insecure-data.txt"
+          grep -F 'minimumTlsVersion must be "TLS1_2" or "TLS1_3", got "TLS1_0"' "$RUNNER_TEMP/insecure-data.txt"
+          grep -E '^REJECTED: storage account .*publicNetworkAccess must be "Disabled", got "Enabled"' "$RUNNER_TEMP/insecure-data.txt"
+          grep -E '^REJECTED: Key Vault .*publicNetworkAccess must be "Disabled", got "Enabled"' "$RUNNER_TEMP/insecure-data.txt"
       - name: Param guard rejects internet-wide SSH
         run: |
           python scripts/validate_params.py 203.0.113.10/32 labstorage123

@@ -63,7 +63,7 @@ Audit tooling ready and tested in CI. The Bicep baseline passed ARM preflight ([
 | RBAC posture auditing | `01-governance-rbac/`, `scripts/audit_azure.py` |
 | VNet / NSG configuration review | `03-networking-nsg-bastion/`, NSG audit checks |
 | Storage / Key Vault configuration review | `04-storage-keyvault/`, storage audit checks |
-| Python automation & testing | `scripts/audit_azure.py`, `scripts/check_ssh_template.py`, `tests/` (120 unit tests) |
+| Python automation & testing | `scripts/audit_azure.py`, `scripts/check_ssh_template.py`, `tests/` (142 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
 | Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (deployed once, audited, deleted) |
 

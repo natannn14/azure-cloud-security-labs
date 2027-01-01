@@ -570,5 +570,36 @@ class TestInputHandling(unittest.TestCase):
         self.assertIn("cover the IPv4 internet", out)
 
 
+class TestHalfInternetLimit(unittest.TestCase):
+    """Documented limit: one half of the internet is not reported by the audit.
+
+    scripts/validate_params.py is what refuses it before a deployment.
+    """
+
+    def sample(self):
+        path = EVIDENCE / "sample-nsg-half-internet.json"
+        return audit.json.loads(path.read_text(encoding="utf-8"))
+
+    def test_one_half_has_no_finding(self):
+        self.assertEqual(audit.audit_files([str(EVIDENCE / "sample-nsg-half-internet.json")]), [])
+
+    def test_both_halves_are_reported(self):
+        data = self.sample()
+        rules = data[0]["securityRules"]
+        rules.append({**rules[0], "name": "AllowSSHFromOtherHalf", "priority": 110,
+                      "sourceAddressPrefix": "128.0.0.0/1"})
+        self.assertEqual(
+            types(audit.audit_nsgs(data)), ["nsg_admin_port_open_to_internet"] * 2)
+
+    def test_parameter_guard_rejects_one_half(self):
+        spec = importlib.util.spec_from_file_location(
+            "validate_params", SCRIPT.with_name("validate_params.py"))
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        source = self.sample()[0]["securityRules"][0]["sourceAddressPrefix"]
+        self.assertEqual(source, "0.0.0.0/1")
+        self.assertTrue(guard.validate_admin_source_prefix(source))
+
+
 if __name__ == "__main__":
     unittest.main()
