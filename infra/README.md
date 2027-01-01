@@ -32,11 +32,10 @@ For the step-by-step cost-alert setup and non-deploying preflight
 validation (`az deployment group validate`), follow
 [docs/budget-and-validate-runbook.md](../docs/budget-and-validate-runbook.md).
 
-```bash
-az account show --output table   # confirm lab subscription first
-az group create --name rg-lab-security --location brazilsouth \
-  --tags owner=lab purpose=security-lab expiry=YYYY-MM-DD
+The separately gated, same-day deploy, audit, and teardown procedure is in
+[docs/deploy-audit-teardown-runbook.md](../docs/deploy-audit-teardown-runbook.md).
 
+```bash
 # Refuses an internet-wide admin prefix or a bad storage name.
 # Stop here if it reports an error:
 python3 scripts/validate_params.py <your-ip>/32 <unique-name>
@@ -47,9 +46,6 @@ az deployment group what-if -g rg-lab-security -f infra/main.bicep \
                storageAccountName=<unique-name> \
                keyVaultName=<unique-name>
 
-# Deploy only after reviewing the what-if output and cost.
-# Tear down the same day:
-az group delete --name rg-lab-security --yes --no-wait
 ```
 
 Never pass `0.0.0.0/0` as `adminSourcePrefix`. That would recreate

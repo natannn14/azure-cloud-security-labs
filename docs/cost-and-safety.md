@@ -16,9 +16,6 @@ These rules come before any lab in this repo.
 5. **No public admin ports:** SSH/RDP never from `0.0.0.0/0`/`Internet`.
 6. **No secrets in git:** no keys, tokens, SAS URLs, tenant/subscription
    IDs, or screenshots with them. Sanitize evidence before committing.
-7. **Teardown same day:** delete the lab resource group when done,
-   after confirming the name twice:
-   ```bash
-   az group show --name rg-lab-security
-   az group delete --name rg-lab-security --yes --no-wait
-   ```
+7. **Teardown same day:** use the explicitly gated confirmation and synchronous deletion procedure in
+   [`docs/deploy-audit-teardown-runbook.md`](deploy-audit-teardown-runbook.md). Do not delete a group
+   until its subscription, exact name, tags, and complete resource list have been reviewed.

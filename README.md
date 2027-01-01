@@ -54,7 +54,7 @@ Small Azure environments break in predictable places: an Owner role at subscript
 
 ## Current state
 
-Audit tooling ready and tested in CI. The Bicep baseline is validated with ARM preflight, not deployed ([evidence](evidence/preflight-2026-12-31.json): `validate` succeeded and `what-if` planned only new resources). Next step: disposable deploy, audit, same-day teardown.
+Audit tooling ready and tested in CI. The Bicep baseline is validated with ARM preflight, not deployed ([evidence](evidence/preflight-2026-12-31.json): `validate` succeeded and `what-if` planned only new resources). The owner-gated [deploy, audit, and teardown runbook](docs/deploy-audit-teardown-runbook.md) documents a future same-day lab run; no deployment has been performed.
 
 ## Skills Demonstrated
 
@@ -65,7 +65,7 @@ Audit tooling ready and tested in CI. The Bicep baseline is validated with ARM p
 | VNet / NSG perimeter defense | `03-networking-nsg-bastion/`, NSG audit checks |
 | Storage & Key Vault hardening | `04-storage-keyvault/`, storage audit checks |
 | Defender / Log Analytics / KQL | `05-monitoring-defender/`, `queries/kql/` |
-| Python automation & testing | `scripts/audit_azure.py`, `tests/` (76 unit tests) |
+| Python automation & testing | `scripts/audit_azure.py`, `tests/` (84 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
 | Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (validated with ARM preflight, not deployed) |
 
