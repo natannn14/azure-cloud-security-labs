@@ -1,12 +1,12 @@
 # Deploy, Audit, and Teardown Runbook
 
-**Status:** `infra/main.bicep` is **validated with ARM preflight, not deployed**. This document is a future, owner-operated procedure for **2027-01-01**; no command below is evidence that it has been run. Do not begin unless the owner explicitly approves each gate. All three gates must be completed on the same day.
+**Status:** `infra/main.bicep` is **validated with ARM preflight, not deployed**. This document is a future, owner-operated procedure for **2027-01-01**; no command below is evidence that it has been run. Do not begin unless the owner explicitly approves each gate. Plan all three gates for the same day. The date check applies to creation only: teardown must never be blocked by the calendar.
 
 This runbook uses the already-created, dedicated `rg-lab-security` group in `brazilsouth`. It does not create a resource group. Keep Azure output, names, IDs, errors, and exports in a private local directory outside the repository. Never commit subscription/tenant IDs, emails, resource-instance names, or another group's name.
 
 ## Preparation — private working directory and consistent names
 
-Run this in one Bash session on **2027-01-01**. Keep the shell open and reuse the generated names, directory, and variables throughout. A rerun generates different names and invalidates the preflight.
+Run this on **2027-01-01**. First type `bash` to open a child shell: a STOP below uses `exit`, which then closes only that child, not your terminal. Run this block once; a rerun generates different names and invalidates the preflight.
 
 ```bash
 set -eu
@@ -15,7 +15,7 @@ test "$(date +%F)" = "2027-01-01" || {
   exit 1
 }
 umask 077
-RAW="$(mktemp -d /tmp/azure-lab-private.XXXXXX)"
+RAW="$(mktemp -d "$HOME/azure-lab-private.XXXXXX")"
 SUFFIX="$(python3 -c 'import secrets,string; print("".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(10)))')"
 STORAGE_NAME="lab${SUFFIX}"
 KEYVAULT_NAME="lab-${SUFFIX}"
@@ -25,13 +25,22 @@ if [[ -z "$OTHER_GROUP" || "$OTHER_GROUP" == "rg-lab-security" ]]; then
   echo "STOP: enter the separate group, not the lab target"
   exit 1
 fi
+declare -p RAW STORAGE_NAME KEYVAULT_NAME ADMIN_PREFIX OTHER_GROUP > "$RAW/session.env"
 printf 'Private files: %s\n' "$RAW"
+```
+
+If the shell closes, do not repeat the block above. Open `bash` again, go to the repository root, and reload the same values, replacing the path with the one printed earlier:
+
+```bash
+set -eu
+umask 077
+source "$HOME/azure-lab-private.REPLACE_ME/session.env"
 ```
 
 - **What it does:** Enforces the execution date, creates a private temporary directory, and generates valid random names once. The sample admin prefix is a documentation-only address; there is no VM and no real client IP is needed.
 - **Effect/cost:** Local files and shell variables only; no Azure call and no cloud cost. The other-group value is read locally for a before/after comparison; do not print or commit it.
 - **Success:** The shell continues and shows only the private directory path.
-- **Stop:** If the date is wrong, a name is regenerated, the shell/session is lost, or the private directory cannot be created. Do not reuse stale preflight results.
+- **Stop:** If the date is wrong, a name is regenerated, or the private directory cannot be created. If the shell is lost, reload `session.env`. Do not reuse stale preflight results.
 
 ## Gate 1 — READ ONLY: collect evidence, validate, and preview
 
@@ -47,7 +56,20 @@ az account show --output table
 - **Success:** The owner privately verifies this is the intended personal Free Trial subscription and that it is enabled. Do not copy the table into the repository.
 - **Stop:** Wrong account/subscription, disabled state, or uncertain context.
 
-Verify in Azure portal that the Free Trial Spending Limit is **ON** and that the credit/expiration will still permit the scheduled run; the spending limit is not a same-day cost estimate. This portal check is read-only and has no direct cost. Stop if it is off, the subscription is not the intended trial, or credit/expiry is uncertain.
+```bash
+SUB_STATE="$(az rest --method get \
+  --url 'https://management.azure.com/subscriptions/{subscriptionId}?api-version=2021-01-01' \
+  --query '[state, subscriptionPolicies.spendingLimit]' -o tsv | paste -sd' ' -)"
+printf 'State and spending limit: %s\n' "$SUB_STATE"
+if [[ "$SUB_STATE" != "Enabled On" ]]; then
+  echo "STOP: expected an enabled subscription with the spending limit On"
+  exit 1
+fi
+```
+
+- **What/effect/cost:** Reads the subscription state and spending limit; read-only, no direct cost.
+- **Success:** Prints `Enabled On`. Separately confirm the remaining credit and its expiration in the portal; this command does not return them.
+- **Stop:** Any other value, or doubt about the credit. The spending limit is not a same-day cost estimate.
 
 ```bash
 az group exists --name rg-lab-security
@@ -258,11 +280,14 @@ Reject any unlisted field rather than copying it. Review the final sanitized fil
 <!-- OK 3: DELETE -->
 
 ```bash
+rm -f "$RAW/teardown-precheck.ok"
 az account show --output table
 az group show --name rg-lab-security \
-  --query '{name:name,location:location,tags:tags,state:properties.provisioningState}' -o json
+  --query '{name:name,location:location,tags:tags}' -o json > "$RAW/lab-group-before-delete.json"
+az resource list --resource-group "$OTHER_GROUP" -o json > "$RAW/other-before-delete.json"
 az resource list --resource-group rg-lab-security \
   --query '[].{type:type,name:name,id:id}' -o json > "$RAW/lab-before-delete.json"
+NW_EXISTS="$(cat "$RAW/network-watcher-exists-before.txt")"
 NW_EXISTS_AFTER="$(az group exists --name NetworkWatcherRG)"
 printf '%s\n' "$NW_EXISTS_AFTER" > "$RAW/network-watcher-exists-after.txt"
 case "$NW_EXISTS_AFTER" in
@@ -276,10 +301,35 @@ elif [[ "$NW_EXISTS" == "true" && "$NW_EXISTS_AFTER" == "false" ]]; then
   echo "STOP: Network Watcher group disappeared since the baseline."
   exit 1
 fi
-
+python3 - "$RAW/lab-group-before-delete.json" "$RAW/lab-before-delete.json" \
+  "$RAW/other-before.json" "$RAW/other-before-delete.json" <<'PY'
+import json, sys
+group, lab, before, now = (json.load(open(path, encoding="utf-8")) for path in sys.argv[1:5])
+allowed = {
+    "microsoft.network/networksecuritygroups",
+    "microsoft.network/virtualnetworks",
+    "microsoft.storage/storageaccounts",
+    "microsoft.keyvault/vaults",
+}
+tags = group.get("tags") or {}
+if (group.get("name"), group.get("location")) != ("rg-lab-security", "brazilsouth"):
+    raise SystemExit("STOP: wrong target group or location")
+if (tags.get("owner"), tags.get("purpose")) != ("lab", "security-lab"):
+    raise SystemExit("STOP: target tags differ from the approved ones")
+types = sorted(item["type"].lower() for item in lab)
+print("Resources that would be deleted:", ", ".join(types) or "none")
+if len(types) != len(set(types)) or not set(types) <= allowed:
+    raise SystemExit("STOP: duplicate or unexpected resource in the target group")
+def signature(items):
+    return sorted((item["id"], item["type"], item["name"]) for item in items)
+if signature(before) != signature(now):
+    raise SystemExit("STOP: the separate group's resource list changed")
+print("OK: teardown precheck passed")
+PY
+touch "$RAW/teardown-precheck.ok"
 ```
 
-- **What/effect/cost:** Reconfirms subscription and target tags, privately lists all target resources, checks Network Watcher separately, and compares the separate group's resource identities with the Gate 1 baseline. These are read-only and have no direct cost.
+- **What/effect/cost:** Reconfirms subscription and target tags, privately lists all target resources, prints only their types, checks Network Watcher separately, and compares the separate group's resource identities with the Gate 1 baseline. These are read-only and have no direct cost.
 - **Success:** Correct intended subscription; exact target name, location and tags; the separate group's resource list is unchanged. Check the Network Watcher before/after state and private resource lists separately; a newly Azure-created Network Watcher group is not part of this teardown. Every actual target resource is one of the four template types: `Microsoft.Network/networkSecurityGroups`, `Microsoft.Network/virtualNetworks`, `Microsoft.Storage/storageAccounts`, or `Microsoft.KeyVault/vaults`.
 - **Stop:** Any context/tag mismatch, changed separate-group list, unknown target resource/type, duplicate/unexpected resource, or resource that cannot be classified. Do not delete anything outside the target group.
 
@@ -298,6 +348,11 @@ Network Watcher may create resources in `NetworkWatcherRG` when a VNet is create
 Only after all checks pass and **OK 3** is explicit, synchronously delete exactly the dedicated group:
 
 ```bash
+if [[ ! -f "$RAW/teardown-precheck.ok" ]]; then
+  echo "STOP: run the teardown precheck first"
+  exit 1
+fi
+rm -f "$RAW/teardown-precheck.ok"
 az group delete --name rg-lab-security --yes
 GROUP_EXISTS="$(az group exists --name rg-lab-security)"
 if [[ "$GROUP_EXISTS" != "false" ]]; then

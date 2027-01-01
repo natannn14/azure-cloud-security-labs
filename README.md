@@ -65,7 +65,7 @@ Audit tooling ready and tested in CI. The Bicep baseline is validated with ARM p
 | VNet / NSG perimeter defense | `03-networking-nsg-bastion/`, NSG audit checks |
 | Storage & Key Vault hardening | `04-storage-keyvault/`, storage audit checks |
 | Defender / Log Analytics / KQL | `05-monitoring-defender/`, `queries/kql/` |
-| Python automation & testing | `scripts/audit_azure.py`, `tests/` (84 unit tests) |
+| Python automation & testing | `scripts/audit_azure.py`, `tests/` (90 unit tests) |
 | Cost & safety discipline | `docs/cost-and-safety.md` |
 | Infrastructure as Code (Bicep) | `infra/main.bicep` secure NSG/Storage/Key Vault baseline (validated with ARM preflight, not deployed) |
 
